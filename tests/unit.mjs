@@ -14,3 +14,8 @@ assert.ok(Math.abs(rows[0].risk - expected) < 1e-9);
 assert.ok(Math.abs(idx.risk - expected) < 1e-9);
 assert.equal(C.compute(C.emptyInputs()).idx.risk, 0);
 console.log('unit OK');
+
+const r = C.riskRange(); const th = C.defaultThresholds();
+assert.ok(Math.abs(r.max - 84.15) < 1e-9 && Math.abs(r.min + 0.99) < 1e-9);
+assert.deepEqual([C.riskLevel(th[0] - 0.1, th), C.riskLevel(th[0], th), C.riskLevel(th[1], th)], ['low', 'mid', 'high']);
+console.log('levels OK', th);

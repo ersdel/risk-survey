@@ -31,7 +31,7 @@
   const $ = (s, r) => (r || document).querySelector(s);
 
   // ---------- табууд ----------
-  const TABS = [{ id: 'summary', label: 'Нэгтгэл' }]
+  const TABS = [{ id: 'summary', label: 'Эрсдэл' }]
     .concat(C.SHEET_ORDER.map((id) => ({ id, label: C.SHEETS[id].short })))
     .concat([{ id: 'method', label: 'Арга зүй' }]);
 
@@ -51,35 +51,111 @@
     else v.replaceChildren(...sheetView(tab));
   }
 
-  // ---------- нэгтгэл ----------
+  // ---------- эрсдэл (нэгдсэн дүгнэлт) ----------
+  const LEVEL = { high: 'Их', mid: 'Дунд', low: 'Бага' };
+  const NS = 'http://www.w3.org/2000/svg';
+  function svg(tag, attrs, ...kids) {
+    const el = document.createElementNS(NS, tag);
+    for (const [k, v] of Object.entries(attrs || {})) el.setAttribute(k, v);
+    for (const kid of kids.flat()) if (kid != null) el.append(kid.nodeType ? kid : document.createTextNode(kid));
+    return el;
+  }
+  const thr = () => (state.thresholds && state.thresholds.length === 2 ? state.thresholds : C.defaultThresholds());
+  const lvl = (v) => C.riskLevel(v, thr());
+  const badge = (level) => h('span', { class: 'badge ' + level }, LEVEL[level] + ' эрсдэл');
+
+  function radar(rows) {
+    const R = 150, cx = 210, cy = 215, n = rows.length, th = thr();
+    const top = Math.max(90, Math.ceil(Math.max(...rows.map((r) => r.risk)) / 10) * 10);
+    const pt = (i, v) => { const a = (-90 + i * 360 / n) * Math.PI / 180; const r = R * Math.max(0, v) / top; return [cx + r * Math.cos(a), cy + r * Math.sin(a)]; };
+    const ring = (v, cls, dash) => svg('polygon', { points: rows.map((_, i) => pt(i, v).join(',')).join(' '), class: 'ring ' + cls, 'stroke-dasharray': dash || '' });
+    const g = svg('svg', { viewBox: '-70 0 640 440', class: 'radar', role: 'img', 'aria-label': 'Аюул бүрийн эрсдэлийн радар график' });
+    g.append(ring(top, 'r0'), ring(th[1], 'rhi', '5 4'), ring(th[0], 'rmid', '5 4'));
+    rows.forEach((r, i) => { const [x, y] = pt(i, top); g.append(svg('line', { x1: cx, y1: cy, x2: x, y2: y, class: 'axis' })); });
+    g.append(svg('polygon', { points: rows.map((r, i) => pt(i, r.risk).join(',')).join(' '), class: 'shape' }));
+    rows.forEach((r, i) => {
+      const [x, y] = pt(i, r.risk);
+      g.append(svg('circle', { cx: x, cy: y, r: 5.5, class: 'dot ' + lvl(r.risk) }, svg('title', {}, `${r.name}: ${fmt(r.risk)} (${LEVEL[lvl(r.risk)]})`)));
+      const [lx, ly] = pt(i, top * 1.13);
+      const anchor = lx < cx - 8 ? 'end' : lx > cx + 8 ? 'start' : 'middle';
+      g.append(svg('text', { x: lx, y: ly + 4, 'text-anchor': anchor, class: 'lbl' }, r.name));
+    });
+    g.append(svg('text', { x: cx + 4, y: cy - R * th[0] / top - 3, class: 'rlbl' }, String(th[0])),
+      svg('text', { x: cx + 4, y: cy - R * th[1] / top - 3, class: 'rlbl' }, String(th[1])));
+    return g;
+  }
+
+  const COMPONENTS = [
+    { key: 'hazard', label: 'Аюул', sid: 'hazard' }, { key: 'exposure', label: 'Өртөнгө', sid: 'exposure' },
+    { key: 'vulnerability', label: 'Эмзэг байдал', sid: 'vulnerability' }, { key: 'capacity', label: 'Чадавх', sid: 'capacity', note: 'эрсдэлийг бууруулна' },
+  ];
+
   function summaryView() {
     const { rows, idx } = C.compute(state.inputs);
     const p = C.progress(state.inputs);
-    const out = [];
-    out.push(h('h2', {}, 'Эрсдэлийн нэгтгэл' + (state.area ? ' — ' + state.area : '') + (state.year ? ' (' + state.year + ')' : '')));
+    const th = thr(), out = [];
+    out.push(h('h2', {}, 'Эрсдэлийн нэгдсэн дүгнэлт' + (state.area ? ' — ' + state.area : '') + (state.year ? ' (' + state.year + ')' : '')));
     out.push(h('p', { class: 'muted' }, `Бөглөсөн: ${p.filled} / ${p.total} нүд (${Math.round(100 * p.filled / p.total)}%). Бөглөөгүй нүд 0 гэж тооцогдоно.`));
-    const card = (k, v, cls) => h('div', { class: 'card ' + (cls || '') }, h('div', { class: 'k' }, k), h('div', { class: 'v' }, fmt(v)));
+
+    // Нэгдсэн индекс
+    const total = lvl(idx.risk);
+    const counts = { high: 0, mid: 0, low: 0 }; rows.forEach((r) => counts[lvl(r.risk)]++);
+    const card = (k, v) => h('div', { class: 'card' }, h('div', { class: 'k' }, k), h('div', { class: 'v' }, fmt(v)));
     out.push(h('div', { class: 'cards' },
+      h('div', { class: 'card risk ' + total }, h('div', { class: 'k' }, 'Нэгдсэн эрсдэлийн индекс'), h('div', { class: 'v' }, fmt(idx.risk)), badge(total)),
       card('Аюулын индекс', idx.hazard), card('Өртөнгийн индекс', idx.exposure),
       card('Эмзэг байдлын индекс', idx.vulnerability), card('Чадавхын индекс', idx.capacity),
-      card('Эрсдэлийн индекс', idx.risk, 'risk')));
+      h('div', { class: 'card' }, h('div', { class: 'k' }, 'Аюулын тоо (түвшнээр)'),
+        h('div', { class: 'cnt' }, ['high', 'mid', 'low'].map((l) => h('span', { class: 'badge ' + l }, `${LEVEL[l]}: ${counts[l]}`))))));
 
-    const max = Math.max(1e-9, ...rows.map((r) => Math.abs(r.risk)));
+    // Радар + эрэмбэ
     const sorted = [...rows].sort((a, b) => a.rank - b.rank);
-    out.push(h('div', { class: 'panel' }, h('h2', {}, 'Аюул тус бүрийн эрсдэл'),
-      h('div', { class: 'bars' }, sorted.map((r) => h('div', { class: 'bar' },
-        h('div', { class: 'nm' }, h('span', {}, '#' + r.rank), r.name),
-        h('div', { class: 'track' }, h('div', { class: 'fill', style: `width:${Math.max(0, r.risk) / max * 100}%` })),
-        h('div', { class: 'n' }, fmt(r.risk)))))));
+    const top = Math.max(90, Math.ceil(Math.max(...rows.map((r) => r.risk)) / 10) * 10);
+    out.push(h('div', { class: 'two' },
+      h('div', { class: 'panel' }, h('h2', {}, 'Радар график'), radar(rows),
+        h('p', { class: 'muted' }, `Тасархай дугуй: бага/дунд (${th[0]}) ба дунд/их (${th[1]}) босго.`)),
+      h('div', { class: 'panel' }, h('h2', {}, 'Аюулын эрэмбэ'),
+        h('div', { class: 'bars' }, sorted.map((r) => h('div', { class: 'bar' },
+          h('div', { class: 'nm' }, h('span', {}, '#' + r.rank), r.name),
+          h('div', { class: 'track' }, h('div', { class: 'fill ' + lvl(r.risk), style: `width:${Math.min(100, Math.max(0, r.risk) / top * 100)}%` }),
+            h('i', { class: 'tick', style: `left:${th[0] / top * 100}%` }), h('i', { class: 'tick', style: `left:${th[1] / top * 100}%` })),
+          h('div', { class: 'n' }, fmt(r.risk)))))
+        , h('div', { class: 'legend' }, ['low', 'mid', 'high'].map((l) => h('span', {}, h('i', { class: 'sw ' + l }), LEVEL[l] + (l === 'low' ? ` (< ${th[0]})` : l === 'mid' ? ` (${th[0]}–${th[1]})` : ` (≥ ${th[1]})`)))))));
 
-    const th = (t) => h('th', {}, t);
+    // Аюул тус бүрийн карт
+    out.push(h('h2', {}, 'Аюул тус бүрийн эрсдэл'));
+    out.push(h('div', { class: 'hz-grid' }, rows.map((r) => {
+      const l = lvl(r.risk);
+      return h('div', { class: 'hz ' + l },
+        h('div', { class: 'hz-top' }, h('b', {}, r.name), badge(l)),
+        h('div', { class: 'hz-v' }, fmt(r.risk), h('small', {}, ` эрсдэл · #${r.rank}`)),
+        COMPONENTS.map((c) => {
+          const max = C.weightSum(c.sid) * 3;
+          return h('div', { class: 'mini' + (c.key === 'capacity' ? ' cap' : '') },
+            h('span', { class: 'ml', title: c.note || '' }, c.label), h('span', { class: 'mt' }, h('span', { class: 'mf', style: `width:${r[c.key] / max * 100}%` })), h('span', { class: 'mn' }, r[c.key]));
+        }));
+    })));
+
+    // Хүснэгт
+    const thh = (t) => h('th', {}, t);
     out.push(h('div', { class: 'panel' }, h('h2', {}, 'Дэлгэрэнгүй хүснэгт'),
       h('table', {},
-        h('thead', {}, h('tr', {}, th('Аюулын төрөл'), th('Аюул'), th('Өртөнгө'), th('Эмзэг байдал'), th('Чадавх'), th('Эрсдэл'), th('Эрэмбэ'))),
+        h('thead', {}, h('tr', {}, thh('Аюулын төрөл'), thh('Аюул'), thh('Өртөнгө'), thh('Эмзэг байдал'), thh('Чадавх'), thh('Эрсдэл'), thh('Түвшин'), thh('Эрэмбэ'))),
         h('tbody', {}, rows.map((r) => h('tr', {}, h('td', {}, r.name), h('td', {}, fmt(r.hazard)), h('td', {}, fmt(r.exposure)),
-          h('td', {}, fmt(r.vulnerability)), h('td', {}, fmt(r.capacity)), h('td', {}, h('b', {}, fmt(r.risk))), h('td', {}, r.rank)))),
+          h('td', {}, fmt(r.vulnerability)), h('td', {}, fmt(r.capacity)), h('td', {}, h('b', {}, fmt(r.risk))), h('td', {}, badge(lvl(r.risk))), h('td', {}, r.rank)))),
         h('tfoot', {}, h('tr', {}, h('td', {}, 'Дундаж (индекс)'), h('td', {}, fmt(idx.hazard)), h('td', {}, fmt(idx.exposure)),
-          h('td', {}, fmt(idx.vulnerability)), h('td', {}, fmt(idx.capacity)), h('td', {}, fmt(idx.risk)), h('td', {}, ''))))));
+          h('td', {}, fmt(idx.vulnerability)), h('td', {}, fmt(idx.capacity)), h('td', {}, fmt(idx.risk)), h('td', {}, badge(total)), h('td', {}, ''))))));
+
+    // Босго тохируулга
+    const ti = (i) => h('input', { type: 'number', step: '0.1', value: th[i], 'aria-label': i ? 'Дунд/Их босго' : 'Бага/Дунд босго', onchange: (e) => {
+      const t = thr().slice(); t[i] = +e.target.value;
+      if (t[0] >= t[1]) { alert('Бага/Дунд босго нь Дунд/Их босгоос бага байх ёстой.'); renderView(); return; }
+      state.thresholds = t; save(); renderView(); } });
+    const rg = C.riskRange();
+    out.push(h('div', { class: 'panel' }, h('h2', {}, 'Эрсдэлийн түвшний босго'),
+      h('p', { class: 'muted' }, `Excel файлд түвшний босго өгөөгүй. Тиймээс онолын боломжит хүрээг (${rg.min.toFixed(2)} … ${rg.max.toFixed(2)}) гурав тэнцүү хувааж анхдагч босго болгосон. Албан ёсны аргачлалтай тохируулан өөрчилнө үү.`),
+      h('div', { class: 'thr' }, h('label', {}, 'Бага → Дунд хил ', ti(0)), h('label', {}, 'Дунд → Их хил ', ti(1)),
+        h('button', { onclick: () => { delete state.thresholds; save(); renderView(); } }, 'Анхдагч болгох'))));
     return out;
   }
 
@@ -183,7 +259,7 @@
       try {
         const s = JSON.parse(await f.text());
         if (!s || typeof s.inputs !== 'object') throw new Error('bad');
-        state = { area: s.area || '', year: s.year || '', inputs: Object.assign(C.emptyInputs(), s.inputs) };
+        state = { area: s.area || '', year: s.year || '', thresholds: Array.isArray(s.thresholds) && s.thresholds.length === 2 ? s.thresholds : undefined, inputs: Object.assign(C.emptyInputs(), s.inputs) };
         save(); $('#area').value = state.area; $('#year').value = state.year; renderTabs(); renderView();
       } catch (err) { alert('Файлыг уншиж чадсангүй. Энэ программаас хадгалсан JSON файл эсэхийг шалгана уу.'); }
       e.target.value = '';
@@ -191,9 +267,9 @@
     $('#btn-csv').onclick = () => {
       const { rows, idx } = C.compute(state.inputs);
       const q = (s) => '"' + String(s).replace(/"/g, '""') + '"';
-      const lines = [['Аюул', 'Аюул', 'Өртөнгө', 'Эмзэг байдал', 'Чадавх', 'Эрсдэл', 'Эрэмбэ'].map(q).join(',')]
-        .concat(rows.map((r) => [q(r.name), r.hazard, r.exposure, r.vulnerability, r.capacity, +r.risk.toFixed(4), r.rank].join(',')))
-        .concat([[q('Индекс'), +idx.hazard.toFixed(4), +idx.exposure.toFixed(4), +idx.vulnerability.toFixed(4), +idx.capacity.toFixed(4), +idx.risk.toFixed(4), ''].join(',')]);
+      const lines = [['Аюул', 'Аюул', 'Өртөнгө', 'Эмзэг байдал', 'Чадавх', 'Эрсдэл', 'Түвшин', 'Эрэмбэ'].map(q).join(',')]
+        .concat(rows.map((r) => [q(r.name), r.hazard, r.exposure, r.vulnerability, r.capacity, +r.risk.toFixed(4), q(LEVEL[lvl(r.risk)]), r.rank].join(',')))
+        .concat([[q('Индекс'), +idx.hazard.toFixed(4), +idx.exposure.toFixed(4), +idx.vulnerability.toFixed(4), +idx.capacity.toFixed(4), +idx.risk.toFixed(4), q(LEVEL[lvl(idx.risk)]), ''].join(',')]);
       download(stamp() + '_dun.csv', '﻿' + lines.join('\r\n'), 'text/csv;charset=utf-8');
     };
     $('#btn-print').onclick = () => { tab = 'summary'; renderTabs(); renderView(); window.print(); };

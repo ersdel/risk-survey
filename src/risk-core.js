@@ -183,7 +183,26 @@
     return { filled, total };
   }
 
+  /** Эрсдэлийн онолын хамгийн бага/их утга (бүх зэрэглэл 1 ба чадавх 3 → min; бүх зэрэглэл 3 ба чадавх 1 → max) */
+  function riskRange() {
+    const w = weightSum;
+    const min = (w('hazard') + w('exposure') + w('vulnerability')) * 1 * COMPONENT_WEIGHT - w('capacity') * 3 * COMPONENT_WEIGHT;
+    const max = (w('hazard') + w('exposure') + w('vulnerability')) * 3 * COMPONENT_WEIGHT - w('capacity') * 1 * COMPONENT_WEIGHT;
+    return { min, max };
+  }
+  /** Анхдагч босго: онолын хүрээг гурав хуваана → [бага/дунд хил, дунд/их хил] */
+  function defaultThresholds() {
+    const { min, max } = riskRange();
+    const r = (x) => Math.round(x * 10) / 10;
+    return [r(min + (max - min) / 3), r(min + 2 * (max - min) / 3)];
+  }
+  /** 'low' | 'mid' | 'high' */
+  function riskLevel(value, th) {
+    const t = th && th.length === 2 ? th : defaultThresholds();
+    return value < t[0] ? 'low' : value < t[1] ? 'mid' : 'high';
+  }
+
   function weightSum(sid) { return SHEETS[sid].indicators.reduce((s, i) => s + i.weight, 0); }
 
-  return { COMPONENT_WEIGHT, HAZARDS, SHEETS, SHEET_ORDER, emptyInputs, getRating, sheetTotal, compute, progress, weightSum };
+  return { COMPONENT_WEIGHT, HAZARDS, SHEETS, SHEET_ORDER, emptyInputs, getRating, sheetTotal, compute, progress, weightSum, riskRange, defaultThresholds, riskLevel };
 });
