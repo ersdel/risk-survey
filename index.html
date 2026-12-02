@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="mn">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Гамшгийн эрсдэлийн судалгаа</title>
+  <meta name="description" content="Гамшгийн эрсдэлийн ерөнхий судалгаа: аюул, өртөнгө, эмзэг байдал, чадавхын үнэлгээгээр эрсдэлийн индекс тооцох программ.">
+  <link rel="stylesheet" href="src/style.css">
+</head>
+<body>
+  <header class="top">
+    <div class="wrap top-in">
+      <div>
+        <h1>Гамшгийн эрсдэлийн ерөнхий судалгаа</h1>
+        <p class="sub">Эрсдэл = (Аюул + Өртөнгө + Эмзэг байдал) × 0.33 − Чадавх × 0.33</p>
+      </div>
+      <div class="meta">
+        <label>Нутаг дэвсгэр (аймаг, сум)<input id="area" type="text" placeholder="Жишээ: Баянхонгор, Бумбөгөр"></label>
+        <label>Судалгааны он<input id="year" type="number" min="2000" max="2100" placeholder="2026"></label>
+      </div>
+    </div>
+    <nav class="wrap tabs" id="tabs" role="tablist"></nav>
+  </header>
+
+  <main class="wrap" id="view"></main>
+
+  <footer class="wrap foot">
+    <div class="actions">
+      <button id="btn-export">JSON хадгалах</button>
+      <button id="btn-import">JSON нээх</button>
+      <button id="btn-csv">CSV (дүн) татах</button>
+      <button id="btn-print">Хэвлэх</button>
+      <button id="btn-demo" class="ghost">Жишээ өгөгдөл</button>
+      <button id="btn-reset" class="danger">Бүгдийг арилгах</button>
+      <input id="file" type="file" accept="application/json,.json" hidden>
+    </div>
+    <p class="muted">Өгөгдөл зөвхөн таны браузерт хадгалагдана. Бусад хүнд дамжуулахдаа «JSON хадгалах»-ыг ашиглана уу.</p>
+  </footer>
+
+  <script src="src/risk-core.js"></script>
+  <script src="src/app.js"></script>
+</body>
+</html>
