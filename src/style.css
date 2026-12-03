@@ -115,3 +115,6 @@ button.ghost { color: var(--muted); } button.danger { color: var(--accent); }
 .pin span { position: absolute; width: 10px; height: 10px; background: #fff; border-radius: 50%; top: 8px; left: 8px; }
 .pin.high { background: var(--hi); } .pin.mid { background: var(--mid); } .pin.low { background: var(--lo); }
 .thr a { font-size: 13px; }
+
+.sos-link { color: var(--accent); font-weight: 600; text-decoration: none; }
+.sos-link:hover { text-decoration: underline; }

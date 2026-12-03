@@ -19,3 +19,13 @@ const r = C.riskRange(); const th = C.defaultThresholds();
 assert.ok(Math.abs(r.max - 84.15) < 1e-9 && Math.abs(r.min + 0.99) < 1e-9);
 assert.deepEqual([C.riskLevel(th[0] - 0.1, th), C.riskLevel(th[0], th), C.riskLevel(th[1], th)], ['low', 'mid', 'high']);
 console.log('levels OK', th);
+
+const S = createRequire(import.meta.url)('../src/sos-core.js');
+assert.equal(S.cleanPhone(' 9911-2233 '), '99112233'); assert.equal(S.cleanPhone('+976 9911 2233'), '+97699112233'); assert.equal(S.cleanPhone('ab'), '');
+assert.deepEqual(S.parseContacts('?to=99112233:Сумын ОБ,88001122,99112233,xx'), [{ phone: '99112233', name: 'Сумын ОБ' }, { phone: '88001122', name: '' }]);
+assert.equal(S.fmtDMS(47.5, true), `47°30'0.0"N`); assert.equal(S.fmtDMS(-106.25, false), `106°15'0.0"W`);
+const m = S.buildMessage({ lat: 47.923456, lng: 106.92, acc: 12.4, name: 'Бат', note: '2 хүн' });
+assert.ok(m.includes('47.92346, 106.92') && m.includes('±12м') && m.includes('maps.google.com/?q=47.92346,106.92') && m.endsWith('Бат, 2 хүн'));
+assert.ok(S.smsHref('99112233', 'a b&c', false).startsWith('sms:99112233?body=a%20b%26c') && S.smsHref('1', 'x', true).includes('&body='));
+assert.deepEqual(['good', 'ok', 'bad', 'none'], [S.accuracyLevel(5), S.accuracyLevel(50), S.accuracyLevel(500), S.accuracyLevel(NaN)]);
+console.log('sos OK');
