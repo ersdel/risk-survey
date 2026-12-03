@@ -118,7 +118,26 @@
     }
     const loc = state.location;
     map = L.map(box).setView(loc ? [loc.lat, loc.lng] : MN_CENTER, loc ? 9 : 5);
-    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 18, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' }).addTo(map);
+    // Зургийн эх сурвалжууд. Нэг нь алдаа (429 г.м) өгвөл дараагийнх руу автоматаар шилжинэ.
+    const OSM = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>';
+    const bases = [
+      ['Газрын зураг', L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', { maxZoom: 19, subdomains: 'abcd', attribution: OSM + ' &copy; <a href="https://carto.com/attributions">CARTO</a>' })],
+      ['Хиймэл дагуул', L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 18, attribution: 'Tiles &copy; Esri' })],
+      ['OpenStreetMap', L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 18, attribution: OSM })],
+    ];
+    let active = 0;
+    bases[0][1].addTo(map);
+    const stats = bases.map(() => ({ ok: 0, err: 0 }));
+    bases.forEach(([, layer], i) => {
+      layer.on('tileload', () => { stats[i].ok++; });
+      layer.on('tileerror', () => {
+        stats[i].err++;
+        if (i === active && stats[i].ok === 0 && stats[i].err >= 3 && active < bases.length - 1) {
+          map.removeLayer(bases[active][1]); active++; bases[active][1].addTo(map);
+        }
+      });
+    });
+    if (L.control && L.control.layers) L.control.layers(Object.fromEntries(bases), null, { collapsed: true }).addTo(map);
     map.on('click', (e) => setLocation(e.latlng.lat, e.latlng.lng, { pan: false }));
     if (loc) placeMarker(false);
   }
