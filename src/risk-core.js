@@ -145,17 +145,31 @@
 
   /** Нэг аюулын нэг үнэлгээний нийт оноо = Σ(жин × зэрэглэл) */
   function sheetTotal(inputs, sid, hid) {
-    return SHEETS[sid].indicators.reduce((s, ind) => s + ind.weight * getRating(inputs, sid, ind.id, hid), 0);
+    return weightedTotal(sid, (id) => getRating(inputs, sid, id, hid));
+  }
+
+  function weightedTotal(sid, rating) {
+    return SHEETS[sid].indicators.reduce((sum, ind) => sum + ind.weight * rating(ind.id), 0);
   }
 
   const mean = (a) => a.reduce((s, x) => s + x, 0) / a.length;
 
   function compute(inputs) {
+    return computeTotals((sid, hid) => sheetTotal(inputs, sid, hid));
+  }
+
+  function computeAverage(ratingTotals, count) {
+    const totals = emptyInputs();
+    for (const [sid, iid, hid, sum] of ratingTotals) (totals[sid][iid] ??= {})[hid] = sum;
+    return computeTotals((sid, hid) => weightedTotal(sid, (iid) => totals[sid][iid]?.[hid] ?? 0) / count);
+  }
+
+  function computeTotals(total) {
     const rows = HAZARDS.map((h) => {
-      const hazard = sheetTotal(inputs, 'hazard', h.id);
-      const exposure = sheetTotal(inputs, 'exposure', h.id);
-      const vulnerability = sheetTotal(inputs, 'vulnerability', h.id);
-      const capacity = sheetTotal(inputs, 'capacity', h.id);
+      const hazard = total('hazard', h.id);
+      const exposure = total('exposure', h.id);
+      const vulnerability = total('vulnerability', h.id);
+      const capacity = total('capacity', h.id);
       const risk = (hazard * COMPONENT_WEIGHT + exposure * COMPONENT_WEIGHT + vulnerability * COMPONENT_WEIGHT) - capacity * COMPONENT_WEIGHT;
       return { id: h.id, name: h.name, hazard, exposure, vulnerability, capacity, risk };
     });
@@ -204,5 +218,5 @@
 
   function weightSum(sid) { return SHEETS[sid].indicators.reduce((s, i) => s + i.weight, 0); }
 
-  return { COMPONENT_WEIGHT, HAZARDS, SHEETS, SHEET_ORDER, emptyInputs, getRating, sheetTotal, compute, progress, weightSum, riskRange, defaultThresholds, riskLevel };
+  return { COMPONENT_WEIGHT, HAZARDS, SHEETS, SHEET_ORDER, emptyInputs, getRating, sheetTotal, compute, computeAverage, progress, weightSum, riskRange, defaultThresholds, riskLevel };
 });

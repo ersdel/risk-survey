@@ -13,32 +13,83 @@
       <div>
         <h1>Гамшгийн эрсдэлийн ерөнхий судалгаа</h1>
         <p class="sub">Эрсдэл = (Аюул + Өртөнгө + Эмзэг байдал) × 0.33 − Чадавх × 0.33</p>
-        <p class="sub"><a class="sos-link" href="sos.html">📍 Төөрсөн / тусламж хэрэгтэй үед байршлаа илгээх</a></p>
       </div>
-      <div class="meta">
-        <label>Нутаг дэвсгэр (аймаг, сум)<input id="area" type="text" placeholder="Жишээ: Баянхонгор, Бумбөгөр"></label>
-        <label>Судалгааны он<input id="year" type="number" min="2000" max="2100" placeholder="2026"></label>
-      </div>
+      <nav class="page-nav" aria-label="Үндсэн цэс">
+        <button id="show-dashboard" type="button" aria-current="page">Эрсдэлийн үнэлгээ</button>
+        <button id="show-survey" type="button" class="primary">Судалгаа бөглөх</button>
+        <button id="show-method" type="button">Арга зүй</button>
+        <button id="publisher-toggle" type="button" aria-expanded="false" aria-controls="publisher-panel">Нэвтрэх</button>
+      </nav>
     </div>
-    <nav class="wrap tabs" id="tabs" role="tablist"></nav>
+    <div id="publisher-panel" class="wrap" hidden>
+      <form id="publisher-sign-in" class="meta" hidden>
+        <label>Имэйл <input id="publisher-email" type="email" autocomplete="email" required></label>
+        <button type="submit">Нэвтрэх холбоос авах</button>
+      </form>
+      <div id="publisher-actions" class="actions" hidden>
+        <button id="publisher-sign-out" type="button">Гарах</button>
+      </div>
+      <p id="publisher-status" class="muted" role="status"></p>
+    </div>
   </header>
 
-  <main class="wrap" id="view"></main>
+  <main class="wrap">
+    <section id="dashboard-page" aria-label="Эрсдэлийн үнэлгээ">
+      <div class="panel dashboard-controls">
+        <div class="meta">
+          <label>Аймаг, нийслэл <select id="filter-aimag" disabled><option value="">Бүх аймаг, нийслэл</option></select></label>
+          <label>Сум, дүүрэг <select id="filter-soum" disabled><option value="">Бүх сум, дүүрэг</option></select></label>
+        </div>
+        <div class="actions">
+          <button id="latest-only" type="button" aria-pressed="false">Зөвхөн сүүлийн үнэлгээ</button>
+          <button id="btn-demo" type="button" aria-pressed="false">Жишээ өгөгдөл</button>
+        </div>
+        <p id="filter-status" class="muted" role="status"></p>
+        <button id="filter-retry" type="button" hidden>Шүүлтүүрийг дахин ачаалах</button>
+      </div>
+      <p id="dashboard-status" class="muted" role="status"></p>
+      <button id="dashboard-retry" type="button" hidden>Дахин ачаалах</button>
+      <div id="dashboard-results"></div>
+      <details id="assessment-library" class="panel">
+        <summary>Нийтлэгдсэн үнэлгээнүүд</summary>
+        <p id="library-status" class="muted" role="status"></p>
+        <div class="actions">
+          <button id="library-refresh" type="button">Жагсаалтыг шинэчлэх</button>
+          <button id="library-prev" type="button" hidden>Өмнөх</button>
+          <button id="library-next" type="button" hidden>Дараах</button>
+        </div>
+        <ul id="library-list"></ul>
+      </details>
+    </section>
 
-  <footer class="wrap foot">
-    <div class="actions">
-      <button id="btn-export">JSON хадгалах</button>
-      <button id="btn-import">JSON нээх</button>
-      <button id="btn-csv">CSV (дүн) татах</button>
-      <button id="btn-print">Хэвлэх</button>
-      <button id="btn-demo" class="ghost">Жишээ өгөгдөл</button>
-      <button id="btn-reset" class="danger">Бүгдийг арилгах</button>
-      <input id="file" type="file" accept="application/json,.json" hidden>
-    </div>
-    <p class="muted">Өгөгдөл зөвхөн таны браузерт хадгалагдана. Бусад хүнд дамжуулахдаа «JSON хадгалах»-ыг ашиглана уу.</p>
-  </footer>
+    <section id="survey-page" aria-labelledby="survey-title" hidden>
+      <div class="panel survey-controls">
+        <h2 id="survey-title" tabindex="-1">Судалгаа бөглөх</h2>
+        <p class="muted">Ноорог энэ браузерт хадгалагдана. Илгээсний дараа үнэлгээ нийтэд харагдана.</p>
+        <div class="meta">
+          <label>Сум, дүүрэг <select id="assessment-soum" disabled><option value="">Сум, дүүрэг сонгох</option></select></label>
+          <label>Судалгааны он <input id="year" type="number" min="2000" max="2100" placeholder="2026"></label>
+          <button id="assessment-publish" type="button" class="primary" hidden>Үнэлгээ илгээх</button>
+        </div>
+        <p id="submission-status" class="muted" role="status"></p>
+      </div>
+      <nav class="tabs" id="tabs" role="tablist" aria-label="Судалгааны хэсгүүд"></nav>
+      <div id="view"></div>
+      <div class="actions draft-actions">
+        <button id="btn-export" type="button">JSON хадгалах</button>
+        <button id="btn-import" type="button">JSON нээх</button>
+        <button id="btn-csv" type="button">CSV (дүн) татах</button>
+        <button id="btn-print" type="button">Хэвлэх</button>
+        <input id="file" type="file" accept="application/json,.json" hidden>
+      </div>
+    </section>
+
+    <section id="method-page" aria-label="Арга зүй" hidden></section>
+  </main>
 
   <script src="src/risk-core.js"></script>
+  <script src="src/supabase-config.js"></script>
+  <script src="src/assessments.js"></script>
   <script src="src/app.js"></script>
 </body>
 </html>
