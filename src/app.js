@@ -7,7 +7,6 @@
 
   let state = { area: '', year: '', inputs: C.emptyInputs() };
   let tab = 'summary';
-  let map = null, marker = null;
 
   // ---------- хадгалалт ----------
   function load() {
@@ -46,100 +45,10 @@
   }
 
   function renderView() {
-    if (map) { try { map.remove(); } catch (e) {} map = null; marker = null; }
     const v = $('#view');
     if (tab === 'summary') v.replaceChildren(...summaryView());
     else if (tab === 'method') v.replaceChildren(...methodView());
     else v.replaceChildren(...sheetView(tab));
-  }
-
-  // ---------- байршил (газрын зураг) ----------
-  const MN_CENTER = [46.86, 103.85];
-  const validLoc = (lat, lng) => Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180;
-
-  function pinIcon(level, riskText) {
-    return L.divIcon({ className: '', iconSize: [30, 42], iconAnchor: [15, 40], popupAnchor: [0, -36],
-      html: `<div class="pin ${level}"><span></span></div>` });
-  }
-
-  function setLocation(lat, lng, opts) {
-    lat = Math.round(lat * 1e5) / 1e5; lng = Math.round(lng * 1e5) / 1e5;
-    if (!validLoc(lat, lng)) { alert('Өргөрөг -90…90, уртраг -180…180 хооронд байх ёстой.'); return; }
-    state.location = { lat, lng }; save();
-    const la = $('#loc-lat'), lo = $('#loc-lng');
-    if (la) la.value = lat; if (lo) lo.value = lng;
-    const lk = $('#loc-link'); if (lk) { lk.href = `https://www.openstreetmap.org/?mlat=${lat}&mlon=${lng}#map=11/${lat}/${lng}`; lk.hidden = false; }
-    placeMarker(opts && opts.pan !== false);
-  }
-
-  function placeMarker(pan) {
-    if (!map || !state.location) return;
-    const { rows, idx } = C.compute(state.inputs);
-    const level = lvl(idx.risk), ll = [state.location.lat, state.location.lng];
-    const html = `<b>${(state.area || 'Судалгааны байршил').replace(/[<>&]/g, '')}</b><br>Нэгдсэн эрсдэл: ${fmt(idx.risk)} (${LEVEL[level]})<br>${ll[0]}, ${ll[1]}`;
-    if (!marker) {
-      marker = L.marker(ll, { draggable: true, icon: pinIcon(level) }).addTo(map);
-      marker.on('dragend', () => { const p = marker.getLatLng(); setLocation(p.lat, p.lng, { pan: false }); });
-    } else { marker.setLatLng(ll); marker.setIcon(pinIcon(level)); }
-    marker.bindPopup(html);
-    if (pan) map.setView(ll, Math.max(map.getZoom(), 9));
-  }
-
-  function locationPanel() {
-    const loc = state.location;
-    const mapBox = h('div', { id: 'map', class: 'map' });
-    const num = (id, label, val, min, max) => h('label', {}, label, h('input', { id, type: 'number', step: 'any', min, max, value: val == null ? '' : val,
-      onchange: () => { const la = parseFloat($('#loc-lat').value), lo = parseFloat($('#loc-lng').value); if (!isNaN(la) && !isNaN(lo)) setLocation(la, lo); } }));
-    const geo = h('button', { onclick: (e) => {
-      if (!navigator.geolocation) { alert('Таны хөтөч байршил тодорхойлохыг дэмжихгүй байна.'); return; }
-      e.target.disabled = true;
-      navigator.geolocation.getCurrentPosition(
-        (pos) => { e.target.disabled = false; setLocation(pos.coords.latitude, pos.coords.longitude); },
-        () => { e.target.disabled = false; alert('Байршлыг авч чадсангүй. Хөтчийн байршлын зөвшөөрлийг шалгана уу, эсвэл газрын зураг дээр дарж сонгоно уу.'); },
-        { enableHighAccuracy: true, timeout: 15000 });
-    } }, 'Миний байршлыг авах');
-    const clear = h('button', { class: 'ghost', onclick: () => { delete state.location; save(); renderView(); } }, 'Байршил арилгах');
-    const link = h('a', { id: 'loc-link', target: '_blank', rel: 'noopener', hidden: !loc,
-      href: loc ? `https://www.openstreetmap.org/?mlat=${loc.lat}&mlon=${loc.lng}#map=11/${loc.lat}/${loc.lng}` : '#' }, 'OpenStreetMap дээр нээх');
-    const panel = h('div', { class: 'panel' }, h('h2', {}, 'Судалгааны байршил'),
-      h('p', { class: 'muted' }, 'Газрын зураг дээр дарж цэг тэмдэглэнэ (цэгийг чирж болно), эсвэл өргөрөг/уртрагаа бичнэ. Цэгийн өнгө нэгдсэн эрсдэлийн түвшинг заана.'),
-      h('div', { class: 'thr' }, num('loc-lat', 'Өргөрөг ', loc && loc.lat, -90, 90), num('loc-lng', 'Уртраг ', loc && loc.lng, -180, 180), geo, clear, link),
-      mapBox);
-    setTimeout(() => initMap(mapBox), 0);
-    return panel;
-  }
-
-  function initMap(box) {
-    if (!box.isConnected) return;
-    if (typeof L === 'undefined') {
-      box.className = 'map off';
-      box.textContent = 'Газрын зургийн сан ачаалагдсангүй (интернэт холболтыг шалгана уу). Координатыг дээрх талбарт гараар оруулж болно.';
-      return;
-    }
-    const loc = state.location;
-    map = L.map(box).setView(loc ? [loc.lat, loc.lng] : MN_CENTER, loc ? 9 : 5);
-    // Зургийн эх сурвалжууд. Нэг нь алдаа (429 г.м) өгвөл дараагийнх руу автоматаар шилжинэ.
-    const OSM = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>';
-    const bases = [
-      ['Газрын зураг', L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', { maxZoom: 19, subdomains: 'abcd', attribution: OSM + ' &copy; <a href="https://carto.com/attributions">CARTO</a>' })],
-      ['Хиймэл дагуул', L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 18, attribution: 'Tiles &copy; Esri' })],
-      ['OpenStreetMap', L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 18, attribution: OSM })],
-    ];
-    let active = 0;
-    bases[0][1].addTo(map);
-    const stats = bases.map(() => ({ ok: 0, err: 0 }));
-    bases.forEach(([, layer], i) => {
-      layer.on('tileload', () => { stats[i].ok++; });
-      layer.on('tileerror', () => {
-        stats[i].err++;
-        if (i === active && stats[i].ok === 0 && stats[i].err >= 3 && active < bases.length - 1) {
-          map.removeLayer(bases[active][1]); active++; bases[active][1].addTo(map);
-        }
-      });
-    });
-    if (L.control && L.control.layers) L.control.layers(Object.fromEntries(bases), null, { collapsed: true }).addTo(map);
-    map.on('click', (e) => setLocation(e.latlng.lat, e.latlng.lng, { pan: false }));
-    if (loc) placeMarker(false);
   }
 
   // ---------- эрсдэл (нэгдсэн дүгнэлт) ----------
@@ -198,8 +107,6 @@
       card('Эмзэг байдлын индекс', idx.vulnerability), card('Чадавхын индекс', idx.capacity),
       h('div', { class: 'card' }, h('div', { class: 'k' }, 'Аюулын тоо (түвшнээр)'),
         h('div', { class: 'cnt' }, ['high', 'mid', 'low'].map((l) => h('span', { class: 'badge ' + l }, `${LEVEL[l]}: ${counts[l]}`))))));
-
-    out.push(locationPanel());
 
     // Радар + эрэмбэ
     const sorted = [...rows].sort((a, b) => a.rank - b.rank);
@@ -352,7 +259,7 @@
       try {
         const s = JSON.parse(await f.text());
         if (!s || typeof s.inputs !== 'object') throw new Error('bad');
-        state = { area: s.area || '', year: s.year || '', thresholds: Array.isArray(s.thresholds) && s.thresholds.length === 2 ? s.thresholds : undefined, location: s.location && validLoc(+s.location.lat, +s.location.lng) ? { lat: +s.location.lat, lng: +s.location.lng } : undefined, inputs: Object.assign(C.emptyInputs(), s.inputs) };
+        state = { area: s.area || '', year: s.year || '', thresholds: Array.isArray(s.thresholds) && s.thresholds.length === 2 ? s.thresholds : undefined, inputs: Object.assign(C.emptyInputs(), s.inputs) };
         save(); $('#area').value = state.area; $('#year').value = state.year; renderTabs(); renderView();
       } catch (err) { alert('Файлыг уншиж чадсангүй. Энэ программаас хадгалсан JSON файл эсэхийг шалгана уу.'); }
       e.target.value = '';
