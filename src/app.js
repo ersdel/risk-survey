@@ -6,7 +6,7 @@
   const fmt = (n) => (Math.round(n * 100) / 100).toLocaleString('mn-MN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
   let state = { area: '', year: '', inputs: C.emptyInputs() };
-  let tab = 'summary';
+  let tab = C.SHEET_ORDER[0];
 
   // ---------- хадгалалт ----------
   function load() {
@@ -31,9 +31,22 @@
   const $ = (s, r) => (r || document).querySelector(s);
 
   // ---------- табууд ----------
-  const TABS = [{ id: 'summary', label: 'Эрсдэл' }]
-    .concat(C.SHEET_ORDER.map((id) => ({ id, label: C.SHEETS[id].short })))
-    .concat([{ id: 'method', label: 'Арга зүй' }]);
+  const TABS = C.SHEET_ORDER.map((id) => ({ id, label: C.SHEETS[id].short }))
+    .concat([{ id: 'summary', label: 'Нооргийн дүн' }]);
+
+  function showPage(page) {
+    for (const name of ['dashboard', 'survey', 'method']) {
+      $(`#${name}-page`).hidden = name !== page;
+      const button = $(`#show-${name}`);
+      if (name === page) button.setAttribute('aria-current', 'page');
+      else button.removeAttribute('aria-current');
+    }
+    if (page === 'survey') {
+      if (!$('#view').hasChildNodes()) { renderTabs(); renderView(); }
+      $('#survey-title').focus({ preventScroll: true });
+    }
+    window.scrollTo(0, 0);
+  }
 
   function renderTabs() {
     const nav = $('#tabs');
@@ -46,9 +59,14 @@
 
   function renderView() {
     const v = $('#view');
-    if (tab === 'summary') v.replaceChildren(...summaryView());
-    else if (tab === 'method') v.replaceChildren(...methodView());
-    else v.replaceChildren(...sheetView(tab));
+    if (tab !== 'summary') {
+      v.replaceChildren(...sheetView(tab));
+      return;
+    }
+    const p = C.progress(state.inputs);
+    const title = ['Нооргийн дүн', state.area, state.year].filter(Boolean).join(' · ');
+    const note = `Бөглөсөн: ${p.filled} / ${p.total} нүд (${Math.round(100 * p.filled / p.total)}%). Бөглөөгүй нүд 0 гэж тооцогдоно.`;
+    v.replaceChildren(...reportView(C.compute(state.inputs), { title, note, thresholds: thr() }), thresholdEditor());
   }
 
   // ---------- эрсдэл (нэгдсэн дүгнэлт) ----------
@@ -61,11 +79,10 @@
     return el;
   }
   const thr = () => (state.thresholds && state.thresholds.length === 2 ? state.thresholds : C.defaultThresholds());
-  const lvl = (v) => C.riskLevel(v, thr());
   const badge = (level) => h('span', { class: 'badge ' + level }, LEVEL[level] + ' эрсдэл');
 
-  function radar(rows) {
-    const R = 150, cx = 210, cy = 215, n = rows.length, th = thr();
+  function radar(rows, th, lvl) {
+    const R = 150, cx = 210, cy = 215, n = rows.length;
     const top = Math.max(90, Math.ceil(Math.max(...rows.map((r) => r.risk)) / 10) * 10);
     const pt = (i, v) => { const a = (-90 + i * 360 / n) * Math.PI / 180; const r = R * Math.max(0, v) / top; return [cx + r * Math.cos(a), cy + r * Math.sin(a)]; };
     const ring = (v, cls, dash) => svg('polygon', { points: rows.map((_, i) => pt(i, v).join(',')).join(' '), class: 'ring ' + cls, 'stroke-dasharray': dash || '' });
@@ -90,12 +107,10 @@
     { key: 'vulnerability', label: 'Эмзэг байдал', sid: 'vulnerability' }, { key: 'capacity', label: 'Чадавх', sid: 'capacity', note: 'эрсдэлийг бууруулна' },
   ];
 
-  function summaryView() {
-    const { rows, idx } = C.compute(state.inputs);
-    const p = C.progress(state.inputs);
-    const th = thr(), out = [];
-    out.push(h('h2', {}, 'Эрсдэлийн нэгдсэн дүгнэлт' + (state.area ? ' — ' + state.area : '') + (state.year ? ' (' + state.year + ')' : '')));
-    out.push(h('p', { class: 'muted' }, `Бөглөсөн: ${p.filled} / ${p.total} нүд (${Math.round(100 * p.filled / p.total)}%). Бөглөөгүй нүд 0 гэж тооцогдоно.`));
+  function reportView({ rows, idx }, { title, note, thresholds: th = C.defaultThresholds(), actions }) {
+    const lvl = (value) => C.riskLevel(value, th);
+    const out = [h('h2', { tabindex: '-1' }, title), h('p', { class: 'muted' }, note)];
+    if (actions) out.push(actions);
 
     // Нэгдсэн индекс
     const total = lvl(idx.risk);
@@ -112,7 +127,7 @@
     const sorted = [...rows].sort((a, b) => a.rank - b.rank);
     const top = Math.max(90, Math.ceil(Math.max(...rows.map((r) => r.risk)) / 10) * 10);
     out.push(h('div', { class: 'two' },
-      h('div', { class: 'panel' }, h('h2', {}, 'Радар график'), radar(rows),
+      h('div', { class: 'panel' }, h('h2', {}, 'Радар график'), radar(rows, th, lvl),
         h('p', { class: 'muted' }, `Тасархай дугуй: бага/дунд (${th[0]}) ба дунд/их (${th[1]}) босго.`)),
       h('div', { class: 'panel' }, h('h2', {}, 'Аюулын эрэмбэ'),
         h('div', { class: 'bars' }, sorted.map((r) => h('div', { class: 'bar' },
@@ -132,7 +147,8 @@
         COMPONENTS.map((c) => {
           const max = C.weightSum(c.sid) * 3;
           return h('div', { class: 'mini' + (c.key === 'capacity' ? ' cap' : '') },
-            h('span', { class: 'ml', title: c.note || '' }, c.label), h('span', { class: 'mt' }, h('span', { class: 'mf', style: `width:${r[c.key] / max * 100}%` })), h('span', { class: 'mn' }, r[c.key]));
+            h('span', { class: 'ml', title: c.note || '' }, c.label), h('span', { class: 'mt' }, h('span', { class: 'mf', style: `width:${r[c.key] / max * 100}%` })),
+            h('span', { class: 'mn' }, Number.isInteger(r[c.key]) ? r[c.key] : fmt(r[c.key])));
         }));
     })));
 
@@ -146,17 +162,19 @@
         h('tfoot', {}, h('tr', {}, h('td', {}, 'Дундаж (индекс)'), h('td', {}, fmt(idx.hazard)), h('td', {}, fmt(idx.exposure)),
           h('td', {}, fmt(idx.vulnerability)), h('td', {}, fmt(idx.capacity)), h('td', {}, fmt(idx.risk)), h('td', {}, badge(total)), h('td', {}, ''))))));
 
-    // Босго тохируулга
-    const ti = (i) => h('input', { type: 'number', step: '0.1', value: th[i], 'aria-label': i ? 'Дунд/Их босго' : 'Бага/Дунд босго', onchange: (e) => {
+    return out;
+  }
+
+  function thresholdEditor() {
+    const ti = (i) => h('input', { type: 'number', step: '0.1', value: thr()[i], 'aria-label': i ? 'Дунд/Их босго' : 'Бага/Дунд босго', onchange: (e) => {
       const t = thr().slice(); t[i] = +e.target.value;
       if (t[0] >= t[1]) { alert('Бага/Дунд босго нь Дунд/Их босгоос бага байх ёстой.'); renderView(); return; }
       state.thresholds = t; save(); renderView(); } });
     const rg = C.riskRange();
-    out.push(h('div', { class: 'panel' }, h('h2', {}, 'Эрсдэлийн түвшний босго'),
-      h('p', { class: 'muted' }, `Excel файлд түвшний босго өгөөгүй. Тиймээс онолын боломжит хүрээг (${rg.min.toFixed(2)} … ${rg.max.toFixed(2)}) гурав тэнцүү хувааж анхдагч босго болгосон. Албан ёсны аргачлалтай тохируулан өөрчилнө үү.`),
+    return h('div', { class: 'panel' }, h('h2', {}, 'Эрсдэлийн түвшний босго'),
+      h('p', { class: 'muted' }, `Excel файлд түвшний босго өгөөгүй. Онолын боломжит хүрээг (${rg.min.toFixed(2)} … ${rg.max.toFixed(2)}) гурав тэнцүү хувааж анхдагч босго болгосон.`),
       h('div', { class: 'thr' }, h('label', {}, 'Бага → Дунд хил ', ti(0)), h('label', {}, 'Дунд → Их хил ', ti(1)),
-        h('button', { onclick: () => { delete state.thresholds; save(); renderView(); } }, 'Анхдагч болгох'))));
-    return out;
+        h('button', { onclick: () => { delete state.thresholds; save(); renderView(); } }, 'Анхдагч болгох')));
   }
 
   // ---------- үнэлгээний хуудас ----------
@@ -165,7 +183,8 @@
     const out = [];
     out.push(h('h2', {}, `${S.title} (${S.appendix})`));
     out.push(h('p', { class: 'muted' }, 'Үзүүлэлт бүрийг аюул бүрээр 1–3 зэрэглэлээр үнэлнэ. Оноо = жин × зэрэглэл. ' + (S.note || '')));
-    out.push(h('div', { class: 'legend' },
+    const capacity = sid === 'capacity' ? ' capacity-ratings' : '';
+    out.push(h('div', { class: 'legend' + capacity },
       [3, 2, 1].map((n) => h('span', {}, h('i', { style: `background:var(--c${n})` }), `${n} — ${S.scaleNames[n]}`))));
     const ws = C.weightSum(sid);
     if (ws !== 33) out.push(h('div', { class: 'warn' }, `Анхаар: энэ хуудасны жингийн нийлбэр ${ws} (Excel-ийн «Нийт» нүдэнд 33 гэж бичигдсэн). Тооцоонд бодит жингүүдийг ашиглана.`));
@@ -194,7 +213,7 @@
     }
     const tfoot = h('tfoot', {}, h('tr', {}, h('td', {}, 'Нийт оноо'), h('td', { class: 'w' }, ws),
       C.HAZARDS.map((hz) => h('td', { 'data-total': hz.id }, ''))));
-    const table = h('table', { class: 'grid' }, thead, tbody, tfoot);
+    const table = h('table', { class: 'grid' + capacity }, thead, tbody, tfoot);
     out.push(h('div', { class: 'panel' }, table));
     out.push(h('div', { class: 'cards', id: 'sheet-index' }));
     queueMicrotask(() => refreshSheetTotals(sid));
@@ -248,24 +267,33 @@
   }
   const stamp = () => (state.area || 'erdsel').replace(/[^\p{L}\p{N}_-]+/gu, '_') + '_' + (state.year || new Date().getFullYear());
 
-  function wire() {
-    $('#area').value = state.area || ''; $('#year').value = state.year || '';
-    $('#area').addEventListener('input', (e) => { state.area = e.target.value; save(); });
-    $('#year').addEventListener('input', (e) => { state.year = e.target.value; save(); });
+  function wire(updateLocation) {
+    function updateFields() {
+      $('#year').value = state.year || '';
+      updateLocation();
+    }
+    updateFields();
+    $('#year').addEventListener('input', (e) => {
+      state.year = e.target.value;
+      save();
+    });
+    $('#year').addEventListener('change', () => { if (tab === 'summary') renderView(); });
     $('#btn-export').onclick = () => download(stamp() + '.json', JSON.stringify(state, null, 2), 'application/json');
     $('#btn-import').onclick = () => $('#file').click();
     $('#file').onchange = async (e) => {
       const f = e.target.files[0]; if (!f) return;
       try {
         const s = JSON.parse(await f.text());
-        if (!s || typeof s.inputs !== 'object') throw new Error('bad');
+        if (!s?.inputs || typeof s.inputs !== 'object' || Array.isArray(s.inputs)) throw new Error('bad');
         state = { area: s.area || '', year: s.year || '', thresholds: Array.isArray(s.thresholds) && s.thresholds.length === 2 ? s.thresholds : undefined, inputs: Object.assign(C.emptyInputs(), s.inputs) };
-        save(); $('#area').value = state.area; $('#year').value = state.year; renderTabs(); renderView();
+        if (typeof s.soumId === 'string' && /^\d{5}$/.test(s.soumId)) state.soumId = s.soumId;
+        save(); updateFields(); renderTabs(); renderView();
       } catch (err) { alert('Файлыг уншиж чадсангүй. Энэ программаас хадгалсан JSON файл эсэхийг шалгана уу.'); }
       e.target.value = '';
     };
     $('#btn-csv').onclick = () => {
       const { rows, idx } = C.compute(state.inputs);
+      const lvl = (value) => C.riskLevel(value, thr());
       const q = (s) => '"' + String(s).replace(/"/g, '""') + '"';
       const lines = [['Аюул', 'Аюул', 'Өртөнгө', 'Эмзэг байдал', 'Чадавх', 'Эрсдэл', 'Түвшин', 'Эрэмбэ'].map(q).join(',')]
         .concat(rows.map((r) => [q(r.name), r.hazard, r.exposure, r.vulnerability, r.capacity, +r.risk.toFixed(4), q(LEVEL[lvl(r.risk)]), r.rank].join(',')))
@@ -273,22 +301,24 @@
       download(stamp() + '_dun.csv', '﻿' + lines.join('\r\n'), 'text/csv;charset=utf-8');
     };
     $('#btn-print').onclick = () => { tab = 'summary'; renderTabs(); renderView(); window.print(); };
-    $('#btn-demo').onclick = () => {
-      if (!confirm('Жишээ өгөгдөл одоогийн бөглөлтийг дарж бичнэ. Үргэлжлүүлэх үү?')) return;
-      let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-      state.inputs = C.emptyInputs();
-      for (const sid of C.SHEET_ORDER) for (const ind of C.SHEETS[sid].indicators) {
-        state.inputs[sid][ind.id] = {};
-        for (const hz of C.HAZARDS) state.inputs[sid][ind.id][hz.id] = 1 + Math.floor(rnd() * 3);
-      }
-      save(); renderTabs(); renderView();
-    };
-    $('#btn-reset').onclick = () => {
-      if (!confirm('Бүх бөглөлтийг устгах уу? Үүнийг буцаах боломжгүй.')) return;
-      state = { area: '', year: '', inputs: C.emptyInputs() };
-      save(); $('#area').value = ''; $('#year').value = ''; renderTabs(); renderView();
-    };
   }
 
-  load(); wire(); renderTabs(); renderView();
+  load();
+  const library = window.AssessmentLibrary.init({
+    getDraft: () => state,
+    setDraftLocation: (id, area) => {
+      state.area = area;
+      if (id) state.soumId = id;
+      else delete state.soumId;
+      save();
+      if (tab === 'summary') renderView();
+    },
+    showDashboard: () => showPage('dashboard'),
+    h, download, reportView,
+  });
+  wire(library.updateLocation);
+  $('#show-dashboard').onclick = () => showPage('dashboard');
+  $('#show-survey').onclick = () => { showPage('survey'); library.prepareSurvey(); };
+  $('#show-method').onclick = () => showPage('method');
+  $('#method-page').replaceChildren(...methodView());
 })();
