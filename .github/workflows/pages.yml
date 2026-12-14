@@ -32,6 +32,7 @@ jobs:
       - name: Stage public site files
         run: node scripts/stage-pages.mjs "$RUNNER_TEMP/risk-survey-pages"
       - uses: actions/upload-pages-artifact@v3
-        with: { path: ${{ runner.temp }}/risk-survey-pages }
+        with:
+          path: ${{ runner.temp }}/risk-survey-pages
       - id: deployment
         uses: actions/deploy-pages@v4
