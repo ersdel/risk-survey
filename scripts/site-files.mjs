@@ -1,0 +1,15 @@
+export const siteFiles = [
+  'index.html',
+  'sw.js',
+  'src/style.css',
+  'src/risk-core.js',
+  'src/supabase-config.js',
+  'src/assessments.js',
+  'src/app.js',
+  'src/dashboard-metrics.js',
+  'src/public-data.js',
+  'src/public-dashboard.js',
+  'src/geography-data.js',
+  'src/geography.js',
+  'src/survey-editor.js',
+];

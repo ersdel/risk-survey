@@ -27,7 +27,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/configure-pages@v5
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Stage public site files
+        run: node scripts/stage-pages.mjs "$RUNNER_TEMP/risk-survey-pages"
       - uses: actions/upload-pages-artifact@v3
-        with: { path: . }
+        with: { path: ${{ runner.temp }}/risk-survey-pages }
       - id: deployment
         uses: actions/deploy-pages@v4

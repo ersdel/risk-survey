@@ -1,6 +1,7 @@
 (function () {
   'use strict';
   const C = window.RiskCore;
+  const P = window.PublicData;
   const SDK_URL = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js';
   const SDK_HASH = 'sha384-A97u3Qnt9GZHURO9YJZRe7VQgGUeFzcv6I1oIGnUTxQrCxnpQMwR0/G8F2zt9abZ';
   const LIST_FIELDS = 'id,created_at,area,year,soum_id';
@@ -8,11 +9,21 @@
   const LOCATION_FIELDS = 'aimag,soum_name';
   const PAGE_SIZE = 20;
   const $ = (id) => document.getElementById(id);
-  const dateFormat = new Intl.DateTimeFormat('mn-MN', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Ulaanbaatar' });
+  const { publicationTime } = P;
   const locationName = (soum) => [soum.aimag, soum.name].join(', ');
   const normalizeArea = (area) => String(area ?? '').trim().replace(/\s*,\s*/g, ', ').toLowerCase();
   const title = (row) => [[row.aimag, row.soum_name].filter(Boolean).join(', ') || row.area, row.year]
     .filter(Boolean).join(' · ') || 'Үнэлгээ';
+
+  function authFailure(code, fallback) {
+    if (code === 'otp_expired' || code === 'flow_state_expired' || code === 'flow_state_not_found') {
+      return `Холбоос хүчингүй эсвэл хугацаа нь дууссан байна. Шинэ холбоос авна уу. (${code})`;
+    }
+    if (code === 'bad_code_verifier' || code === 'pkce_code_verifier_not_found') {
+      return `Шинэ холбоос хүсэж, хүсэлт илгээсэн хөтчөөрөө нээнэ үү. (${code})`;
+    }
+    return /^[a-z][a-z0-9_]{0,63}$/.test(code ?? '') ? `${fallback} (${code})` : fallback;
+  }
 
   function loadSdk() {
     return new Promise((resolve, reject) => {
@@ -36,16 +47,20 @@
     });
   }
 
+  function invalidSubmission(field, message) {
+    return Object.assign(new Error(message), { field });
+  }
+
   function submission(draft, soum) {
-    if (!soum) throw new Error('Илгээхийн өмнө сум, дүүргээ сонгоно уу.');
+    if (!soum) throw invalidSubmission('location', 'Илгээхийн өмнө сум, дүүргээ сонгоно уу.');
     const year = draft.year ? Number(draft.year) : null;
     const thresholds = draft.thresholds ?? null;
     if (year !== null && (!Number.isInteger(year) || year < 2000 || year > 2100)) {
-      throw new Error('Судалгааны оныг 2000–2100 хооронд оруулна уу.');
+      throw invalidSubmission('year', 'Судалгааны оныг 2000–2100 хооронд оруулна уу.');
     }
     if (thresholds !== null && (!Array.isArray(thresholds) || thresholds.length !== 2 ||
         !thresholds.every(Number.isFinite) || thresholds[0] >= thresholds[1])) {
-      throw new Error('Эрсдэлийн түвшний босгыг шалгана уу.');
+      throw invalidSubmission('thresholds', 'Эрсдэлийн түвшний босгыг шалгана уу.');
     }
 
     const inputs = C.emptyInputs();
@@ -63,7 +78,7 @@
         if (Object.keys(ratings).length) inputs[sid][indicator.id] = ratings;
       }
     }
-    if (!filled) throw new Error('Илгээхийн өмнө дор хаяж нэг үзүүлэлт үнэлнэ үү.');
+    if (!filled) throw invalidSubmission('answers', 'Илгээхийн өмнө дор хаяж нэг үзүүлэлт үнэлнэ үү.');
     return { area: locationName(soum), soum_id: soum.id, year, inputs, thresholds };
   }
 
@@ -82,7 +97,8 @@
     return inputs;
   }
 
-  function init({ getDraft, setDraftLocation, showDashboard, h, download, reportView }) {
+  function init({ getDraft, setDraftLocation, showValidation, clearValidation, showDashboard,
+    onPublicChange, h, icon, tableRegion, download, reportView, publicReport }) {
     const dashboardStatus = $('dashboard-status');
     const retry = $('dashboard-retry');
     const filterStatus = $('filter-status');
@@ -91,38 +107,56 @@
     const aimagSelect = $('filter-aimag');
     const filterSoum = $('filter-soum');
     const latestToggle = $('latest-only');
-    const demoToggle = $('btn-demo');
     const library = $('assessment-library');
     const libraryStatus = $('library-status');
     const list = $('library-list');
     const refresh = $('library-refresh');
     const prev = $('library-prev');
     const next = $('library-next');
+    const exportScope = $('export-scope');
+    const exportHazard = $('export-hazard');
+    const exportStatus = $('export-status');
+    const exportJson = $('export-public-json');
+    const exportCsv = $('export-public-csv');
+    const exportCancel = $('export-cancel');
     const publisherToggle = $('publisher-toggle');
+    const publisherLabel = publisherToggle.querySelector('span');
     const publisherPanel = $('publisher-panel');
     const publisherStatus = $('publisher-status');
     const signIn = $('publisher-sign-in');
+    const confirmLink = $('publisher-confirm-link');
     const signOut = $('publisher-sign-out');
     const publish = $('assessment-publish');
     const soumSelect = $('assessment-soum');
     const submissionStatus = $('submission-status');
+    const locationStatus = $('survey-location-status');
+    const locationRetry = $('survey-location-retry');
+    const surveySignIn = $('survey-sign-in');
     const here = new URL(location.href);
     const hash = new URLSearchParams(here.hash.slice(1));
     const authCode = here.searchParams.get('code');
+    let linkToken = hash.get('token_hash');
     const errorParams = ['error', 'error_code', 'error_description'];
     const hashError = errorParams.some((name) => hash.has(name));
     const authError = hashError || errorParams.some((name) => here.searchParams.has(name));
-    if (authCode || authError) {
+    const callbackErrorCode = here.searchParams.get('error_code') || hash.get('error_code');
+    if (authCode || authError || linkToken) {
       for (const name of ['code', ...errorParams]) here.searchParams.delete(name);
-      if (hashError) here.hash = '';
+      if (hashError || linkToken) here.hash = '';
       history.replaceState(history.state, '', here);
     }
 
-    let client, connection, catalogRequest;
+    let client, connection, catalogRequest, catalogueSource;
     let userId = null, access = {}, publisherBusy = false, permissionRequest = 0, pendingSubmission;
-    let soums = [], areas = [], aimag = '', soum = '', demo = false, latest = false;
+    let soums = [], areas = [], aimag = '', soum = '', latest = false;
+    let areaLoad, areasKnown = false;
     let page = 0, listRequest = 0, dashboardRequest = 0, areaRequest = 0;
-    let selectedId, selectedRow, renderedRow;
+    let selectedId, selectedRow, renderedRow, sourceRequest, downloadRequest;
+
+    function scopeLabel() {
+      const area = areas.find((entry) => entry.soum_id === soum);
+      return area ? title(area) : aimag || 'Бүх нутаг дэвсгэр';
+    }
 
     function withScope(query) {
       if (aimag) query = query.eq('aimag', aimag);
@@ -145,12 +179,10 @@
         ...available.map((area) => h('option', { value: area.soum_id }, aimag ? area.soum_name : title(area))));
       aimagSelect.value = aimag;
       filterSoum.value = soum;
-      aimagSelect.disabled = demo || !aimags.length;
-      filterSoum.disabled = demo || !available.length;
-      latestToggle.disabled = demo;
+      aimagSelect.disabled = !aimags.length;
+      filterSoum.disabled = !available.length;
       latestToggle.setAttribute('aria-pressed', String(latest));
-      demoToggle.setAttribute('aria-pressed', String(demo));
-      library.hidden = demo || latest;
+      exportScope.textContent = scopeLabel();
     }
 
     async function loadAreas() {
@@ -164,11 +196,13 @@
         if (error) throw error;
         if (request !== areaRequest) return;
         areas = data;
+        areasKnown = true;
         const previousAimag = aimag, previousSoum = soum;
         renderFilters();
         if (aimag !== previousAimag || soum !== previousSoum) changeScope();
       } catch {
         if (request === areaRequest && client) {
+          areasKnown = false;
           filterStatus.textContent = 'Нутаг дэвсгэрийн шүүлтүүрийг ачаалж чадсангүй.';
           filterRetry.hidden = false;
         }
@@ -193,12 +227,10 @@
         prev.hidden = page === 0;
         next.hidden = data.length <= PAGE_SIZE;
         list.replaceChildren(...data.slice(0, PAGE_SIZE).map((row) => h('li', {},
-          title(row), ' — ', dateFormat.format(new Date(row.created_at)), ' ',
-          h('button', { type: 'button', onclick: () => {
-            selectedId = row.id;
-            showDashboard();
-            loadDashboard(true);
-          } }, 'Харах'))));
+          h('div', {}, h('strong', {}, title(row)),
+            h('time', { datetime: row.created_at }, publicationTime(row.created_at))),
+          h('button', { type: 'button', 'aria-label': title(row) + ' үнэлгээг харах',
+            onclick: () => openPublished(row.id) }, 'Харах', icon('arrow')))));
         libraryStatus.textContent = data.length ? '' : 'Энэ хуудсанд нийтлэгдсэн үнэлгээ алга.';
       } catch {
         if (request === listRequest) libraryStatus.textContent = 'Жагсаалтыг ачаалж чадсангүй. Дахин шинэчилнэ үү.';
@@ -207,9 +239,18 @@
       }
     }
 
+    function openPublished(id) {
+      selectedId = id;
+      selectedRow = undefined;
+      latest = false;
+      renderFilters();
+      showDashboard();
+      loadDashboard(true);
+    }
+
     function answersView(inputs, sid) {
       const sheet = C.SHEETS[sid];
-      const section = h('details', { class: sid === 'capacity' ? 'capacity-ratings' : '' }, h('summary', {}, sheet.title));
+      const section = h('details', {}, h('summary', {}, sheet.title));
       section.addEventListener('toggle', () => {
         if (!section.open || section.querySelector('table')) return;
         const header = h('thead', {}, h('tr', {}, ['Үзүүлэлт', ...C.HAZARDS.map((hazard) => hazard.name)]
@@ -220,93 +261,124 @@
             const rating = C.getRating(inputs, sid, indicator.id, hazard.id);
             return h('td', { class: rating ? 's' + rating : '' }, rating || '—');
           })));
-        section.append(h('table', {}, header, h('tbody', {}, answers)));
+        section.append(
+          h('p', { class: 'scroll-hint muted' }, 'Бусад аюулын баганыг харахын тулд хүснэгтийг хажуу тийш гүйлгэнэ үү.'),
+          tableRegion(sheet.title, h('table', {}, header, h('tbody', {}, answers))),
+        );
       });
       return section;
     }
 
     function renderPublished(row, focus) {
       renderedRow = row;
-      const draft = { area: row.area ?? '', year: row.year === null ? '' : String(row.year), inputs: row.inputs };
+      const draft = { area: row.area ?? '', year: row.year === null ? '' : String(row.year), inputs: P.publicInputs(row.inputs) };
       if (row.thresholds !== null) draft.thresholds = row.thresholds;
       if (row.soum_id) draft.soumId = row.soum_id;
       const message = h('p', { id: 'assessment-delete-status', role: 'status' });
-      const buttons = h('div', { class: 'actions' },
-        selectedId ? h('button', { type: 'button', onclick: () => {
-          selectedId = selectedRow = undefined;
-          loadDashboard();
-        } }, 'Дундаж үнэлгээ рүү буцах') : null,
+      const back = selectedId ? h('button', { type: 'button', onclick: () => {
+        selectedId = selectedRow = undefined;
+        loadDashboard(true);
+      } }, 'Дундаж үнэлгээ рүү буцах') : null;
+      const buttons = [
         h('button', { type: 'button', onclick: () =>
-          download('assessment-' + row.id + '.json', JSON.stringify(draft, null, 2), 'application/json') }, 'JSON татах'),
-        h('button', { id: 'assessment-delete', type: 'button', class: 'danger', hidden: true,
-          onclick: (event) => deleteAssessment(row, event.currentTarget, message) }, 'Нийтэлсэн үнэлгээг устгах'));
-      const heading = (latest ? 'Сүүлийн үнэлгээ' : 'Нийтлэгдсэн үнэлгээ') + ' — ' + title(row);
-      const note = dateFormat.format(new Date(row.created_at)) + ' (Улаанбаатар)';
-      results.replaceChildren(...reportView(C.compute(draft.inputs), {
-        title: heading, note, thresholds: draft.thresholds, actions: h('div', {}, buttons, message),
-      }), h('div', { class: 'panel published-answers' }, h('h2', {}, 'Судалгааны хариултууд'),
+          download('assessment-' + row.id + '.json', JSON.stringify(draft, null, 2), 'application/json') }, icon('download'), 'JSON татах'),
+        h('button', { id: 'assessment-delete', type: 'button', hidden: true,
+          onclick: (event) => deleteAssessment(row, event.currentTarget, message) }, 'Нийтэлсэн үнэлгээг устгах'),
+      ];
+      const heading = title(row);
+      const note = (latest ? 'Сүүлийн үнэлгээ' : 'Нийтлэгдсэн үнэлгээ') + ' · '
+        + publicationTime(row.created_at) + ' (Улаанбаатарын цаг)';
+      const report = window.GeographyData.supported(row) ? publicReport(C.compute(draft.inputs), {
+        title: heading, note, thresholds: draft.thresholds, count: 1,
+        areaCount: window.DashboardMetrics.countAreas([row]), metadata: P.publishedMetadata([row]),
+        inputs: draft.inputs, single: true, actions: buttons, status: message,
+      }) : [h('section', { class: 'panel' }, h('h2', { tabindex: '-1' }, heading), h('p', { class: 'muted' }, note),
+        h('p', {}, row.methodology_id ? 'Арга зүйн хувилбар ' + row.methodology_id + '. Энэ хувилбарын индексийг тооцох боломжгүй.'
+          : 'Арга зүйн хувилбарыг баталгаажуулж чадсангүй. Индексийн дүнг харахын тулд хуудсыг дахин ачаална уу.'),
+        h('div', { class: 'actions' }, buttons), message)];
+      results.replaceChildren(back ? h('div', { class: 'public-back' }, back) : '',
+        ...report, h('section', { class: 'panel published-answers' }, h('h3', {}, 'Судалгааны хариултууд'),
         C.SHEET_ORDER.map((sid) => answersView(draft.inputs, sid))));
       updateDeleteButton();
-      if (focus) results.querySelector('h2').focus({ preventScroll: true });
+      if (focus) focusReport();
+    }
+
+    function focusReport() {
+      const title = results.querySelector('h2');
+      title.focus({ preventScroll: true });
+      title.scrollIntoView({ block: 'start' });
+    }
+
+    function setDashboardState(state, message = '') {
+      dashboardStatus.textContent = message;
+      dashboardStatus.closest('.dashboard-feedback').dataset.state = state;
+      results.setAttribute('aria-busy', String(state === 'loading'));
+      retry.hidden = state !== 'error';
     }
 
     async function loadDashboard(focus = false) {
       const request = ++dashboardRequest;
-      dashboardStatus.textContent = '';
-      retry.hidden = true;
+      sourceRequest?.abort();
+      sourceRequest = new AbortController();
+      const { signal } = sourceRequest;
       renderedRow = undefined;
-      if (demo) {
-        results.replaceChildren(...reportView(C.compute(exampleInputs()), {
-          title: 'Жишээ өгөгдөл',
-          note: 'Тооцооллыг үзүүлэх жишээ үнэлгээ.',
-        }));
-        return;
-      }
-      if (selectedRow && selectedRow.id === selectedId) {
-        renderPublished(selectedRow, focus);
-        return;
-      }
       results.replaceChildren();
-      dashboardStatus.textContent = 'Үнэлгээг ачаалж байна…';
+      setDashboardState('loading', 'Нийтлэгдсэн үнэлгээг ачаалж байна…');
       try {
         await ensureConnection();
         if (request !== dashboardRequest) return;
         if (selectedId || latest) {
-          let query = client.from('published_assessments').select(DETAIL_FIELDS + ',' + LOCATION_FIELDS);
-          query = selectedId ? query.eq('id', selectedId) : recent(withScope(query)).limit(1);
-          const { data, error } = await query.maybeSingle();
-          if (error) throw error;
+          let row = selectedRow?.id === selectedId ? selectedRow : null;
+          if (!row) {
+            let query = client.from('published_assessments').select(DETAIL_FIELDS + ',' + LOCATION_FIELDS);
+            query = selectedId ? query.eq('id', selectedId) : recent(withScope(query)).limit(1);
+            const { data, error } = await query.maybeSingle();
+            if (error) throw error;
+            row = data;
+          }
           if (request !== dashboardRequest) return;
-          dashboardStatus.textContent = data ? '' : 'Нийтлэгдсэн үнэлгээ олдсонгүй.';
-          if (data) {
-            if (selectedId) selectedRow = data;
-            renderPublished(data, focus);
+          if (row && !row.methodology_id) {
+            try {
+              const methods = await P.readMethods(client, [row.id], signal);
+              row.methodology_id = methods.get(row.id);
+            } catch { /* The raw public snapshot remains available. */ }
+          }
+          if (request !== dashboardRequest) return;
+          setDashboardState(row ? 'ready' : 'empty', row ? '' : 'Мэдээлэл байхгүй. Нийтлэгдсэн үнэлгээ олдсонгүй.');
+          if (row) {
+            if (selectedId) selectedRow = row;
+            renderPublished(row, focus);
           }
         } else {
           const { data, error } = await client.rpc('get_assessment_average', {
             aimag_filter: aimag || null, soum_filter: soum || null,
           });
           if (error) throw error;
+          if (data.count) await areaLoad;
           if (request !== dashboardRequest) return;
-          dashboardStatus.textContent = data.count ? '' : 'Энэ нутаг дэвсгэрт нийтлэгдсэн үнэлгээ алга.';
+          setDashboardState(data.count ? 'ready' : 'empty',
+            data.count ? '' : 'Мэдээлэл байхгүй. Сонгосон хүрээнд нийтлэгдсэн үнэлгээ алга.');
           if (data.count) {
-            const area = areas.find((entry) => entry.soum_id === soum);
-            const scope = area ? title(area) : aimag || 'Улсын хэмжээнд';
-            results.replaceChildren(...reportView(C.computeAverage(data.rating_totals, data.count), {
-              title: 'Дундаж үнэлгээ — ' + scope,
-              note: data.count + ' нийтлэгдсэн үнэлгээний дундаж. Бөглөөгүй нүдийг 0 гэж тооцов.',
+            const scopedAreas = areas.filter((entry) => (!aimag || entry.aimag === aimag) && (!soum || entry.soum_id === soum));
+            const metadataRequest = P.readRecords(client, { aimag, soum }, { signal }).then(P.publishedMetadata);
+            results.replaceChildren(...publicReport(C.computeAverage(data.rating_totals, data.count), {
+              title: 'Нийтлэгдсэн үнэлгээний дундаж',
+              note: scopeLabel() + ' · ' + data.count.toLocaleString('mn-MN') + ' нийтлэгдсэн үнэлгээнд үндэслэв.',
+              count: data.count, ratingTotals: data.rating_totals, metadataRequest, aggregation: 'all',
+              areaCount: areasKnown ? window.DashboardMetrics.countAreas(scopedAreas) : null,
             }));
+            if (focus) focusReport();
           }
         }
       } catch {
         if (request !== dashboardRequest) return;
-        dashboardStatus.textContent = 'Үнэлгээг ачаалж чадсангүй. Дахин ачаална уу.';
-        retry.hidden = false;
+        setDashboardState('error', 'Үнэлгээг ачаалж чадсангүй. Дахин ачаална уу.');
       }
     }
 
     function reloadPublicData() {
-      loadAreas();
+      areaLoad = loadAreas();
+      selectedRow = undefined;
       loadDashboard();
     }
 
@@ -332,6 +404,7 @@
           return;
         }
         if (selectedId === row.id) selectedId = selectedRow = undefined;
+        onPublicChange();
         reloadPublicData();
         loadList();
       } catch {
@@ -349,8 +422,11 @@
     }
 
     function renderPublisher() {
-      publisherToggle.textContent = userId ? 'Миний бүртгэл' : 'Нэвтрэх';
-      signIn.hidden = !!userId;
+      publisherLabel.textContent = userId ? 'Миний бүртгэл' : 'Нэвтрэх';
+      signIn.hidden = !!userId || !!linkToken;
+      confirmLink.hidden = !!userId || !linkToken;
+      confirmLink.disabled = publisherBusy;
+      surveySignIn.hidden = !!userId;
       signIn.querySelector('button').disabled = publisherBusy;
       $('publisher-actions').hidden = !userId;
       signOut.disabled = publisherBusy;
@@ -394,25 +470,44 @@
       updateDeleteButton();
     }
 
+    function readCatalogue(refresh = false) {
+      if (refresh) catalogueSource = undefined;
+      if (!catalogueSource) {
+        const request = (async () => {
+          await ensureConnection();
+          const { data, count, error } = await client.from('soums').select('id,aimag,name', { count: 'exact' })
+            .order('aimag').order('name').order('id');
+          if (error) throw error;
+          return { rows: data, complete: count === data.length };
+        })();
+        catalogueSource = request;
+        request.catch(() => { if (catalogueSource === request) catalogueSource = undefined; });
+      }
+      return catalogueSource;
+    }
+
     async function prepareSurvey() {
       if (userId && !access.can_publish) checkPermission();
       if (catalogRequest) return catalogRequest;
-      submissionStatus.textContent = 'Сум, дүүргийн жагсаалтыг ачаалж байна…';
+      locationRetry.hidden = true;
+      locationStatus.textContent = 'Сум, дүүргийн жагсаалтыг ачаалж байна…';
+      submissionStatus.textContent = locationStatus.textContent;
       catalogRequest = (async () => {
         try {
-          await ensureConnection();
-          const { data, error } = await client.from('soums').select('id,aimag,name').order('aimag').order('name');
-          if (error) throw error;
-          soums = data;
+          const { rows } = await readCatalogue();
+          soums = rows;
           soumSelect.replaceChildren(h('option', { value: '' }, 'Сум, дүүрэг сонгох'),
             ...soums.map((entry) => h('option', { value: entry.id }, locationName(entry))));
           updateLocation();
-          if (!soums.length) submissionStatus.textContent = 'Сум, дүүргийн жагсаалт хоосон байна.';
+          locationStatus.textContent = soums.length ? '' : 'Сум, дүүргийн жагсаалт хоосон байна.';
+          if (!soums.length) submissionStatus.textContent = locationStatus.textContent;
           else submissionStatus.textContent = userId ? publisherStatus.textContent : 'Үнэлгээ илгээхийн тулд нэвтэрнэ үү.';
           renderPublisher();
         } catch {
           catalogRequest = undefined;
-          submissionStatus.textContent = 'Сум, дүүргийн жагсаалтыг ачаалж чадсангүй. «Судалгаа бөглөх» товчоор дахин оролдоно уу.';
+          locationStatus.textContent = 'Сум, дүүргийн жагсаалтыг ачаалж чадсангүй. Үнэлгээний хариултаа үргэлжлүүлэн бөглөж болно.';
+          locationRetry.hidden = false;
+          submissionStatus.textContent = '«Ерөнхий мэдээлэл» хэсэгт сум, дүүргийн жагсаалтыг дахин ачаална уу.';
         }
       })();
       return catalogRequest;
@@ -436,10 +531,10 @@
           db: { timeout: 12000, retry: false },
           global: { fetch: (url, options) => fetch(url, { ...options, signal: options?.signal || AbortSignal.timeout(12000) }) },
         });
-        let callbackFailed = authError;
+        let callbackError = authError ? { code: callbackErrorCode } : null;
         if (authCode) {
           const { error } = await connected.auth.exchangeCodeForSession(authCode);
-          callbackFailed = !!error;
+          callbackError = error;
         }
         const { data, error } = await connected.auth.getSession();
         client = connected;
@@ -449,8 +544,8 @@
         client.auth.onAuthStateChange((event, session) => {
           if (event !== 'INITIAL_SESSION') setTimeout(() => setSession(session), 0);
         });
-        if (callbackFailed || error) publisherStatus.textContent =
-          'Нэвтэрч чадсангүй. Шинэ холбоосоор энэ браузераас дахин оролдоно уу.';
+        if (callbackError || error) publisherStatus.textContent = authFailure((callbackError || error).code,
+          'Нэвтэрч чадсангүй. Шинэ холбоосыг энэ хөтчөөр дахин нээнэ үү.');
       } catch {
         throw new Error('Нийтийн сантай холбогдож чадсангүй. Дахин оролдоно уу.');
       }
@@ -492,9 +587,32 @@
           options: { shouldCreateUser: false, emailRedirectTo: redirect.href },
         });
         if (error) throw error;
-        publisherStatus.textContent = 'Имэйлээ шалгаж, холбоосыг энэ браузераар нээнэ үү.';
-      } catch {
-        publisherStatus.textContent = 'Нэвтрэх холбоос хүсэж чадсангүй. Имэйлээ шалгаад дахин оролдоно уу.';
+        publisherStatus.textContent = 'Имэйлээ шалгаж, холбоосыг энэ хөтчөөр нээнэ үү.';
+      } catch (error) {
+        publisherStatus.textContent = authFailure(error.code,
+          'Нэвтрэх холбоос хүсэж чадсангүй. Имэйлээ шалгаад дахин оролдоно уу.');
+      } finally {
+        publisherBusy = false;
+        renderPublisher();
+      }
+    };
+
+    confirmLink.onclick = async () => {
+      if (!linkToken || publisherBusy || userId) return;
+      publisherBusy = true;
+      renderPublisher();
+      publisherStatus.textContent = 'Нэвтрэлтийг баталгаажуулж байна…';
+      try {
+        await ensureConnection();
+        if (userId) return;
+        const { data, error } = await client.auth.verifyOtp({ token_hash: linkToken, type: 'email' });
+        linkToken = null;
+        if (error) throw error;
+        if (!data.session) throw new Error('Supabase returned no session');
+        setSession(data.session);
+      } catch (error) {
+        publisherStatus.textContent = authFailure(error.code,
+          'Нэвтэрч чадсангүй. Дахин оролдоно уу.');
       } finally {
         publisherBusy = false;
         renderPublisher();
@@ -523,10 +641,14 @@
       try {
         payload = submission(getDraft(), location);
       } catch (error) {
-        submissionStatus.textContent = error.message;
+        showValidation(error.field, error.message);
         return;
       }
-      if (!confirm('Нутаг дэвсгэр, он, хариулт болон босгыг нийтэд харуулахаар үнэлгээг илгээх үү?')) return;
+      clearValidation();
+      const { filled, total } = C.progress(payload.inputs);
+      const year = payload.year ? ' · ' + payload.year + ' он' : ' · Он тэмдэглээгүй';
+      if (!confirm(payload.area + year + '\n' + filled + ' / ' + total + ' хариулт бөглөсөн.\n\n'
+        + 'Нутаг дэвсгэр, он, хариулт болон эрсдэлийн босгыг нийтэд харуулахаар үнэлгээг илгээх үү?')) return;
 
       const snapshot = JSON.stringify(payload);
       if (pendingSubmission?.snapshot !== snapshot) pendingSubmission = { id: crypto.randomUUID(), snapshot };
@@ -543,22 +665,23 @@
         pendingSubmission = undefined;
         aimag = location.aimag;
         soum = location.id;
-        demo = latest = false;
+        latest = false;
         if (!areas.some((area) => area.soum_id === soum)) {
           areas = [...areas, { aimag, soum_id: soum, soum_name: location.name }];
         }
         renderFilters();
         submissionStatus.textContent = 'Үнэлгээг илгээлээ.';
+        onPublicChange();
         showPublisher(false);
         showDashboard();
         loadDashboard(true);
         loadList();
-        loadAreas();
+        areaLoad = loadAreas();
       } catch (error) {
         if (error.code === '42501') access.can_publish = false;
         submissionStatus.textContent = error.code === '42501'
-          ? 'Үнэлгээ илгээх эрхгүй байна. Ноорог браузерт хадгалагдсан.'
-          : 'Үнэлгээг илгээж чадсангүй. Ноорог браузерт хадгалагдсан. Дахин оролдоно уу.';
+          ? 'Үнэлгээ илгээх эрхгүй байна.'
+          : 'Үнэлгээг илгээж чадсангүй. Холболтоо шалгаад дахин оролдоно уу.';
       } finally {
         publisherBusy = false;
         renderPublisher();
@@ -572,33 +695,103 @@
       loadList();
     }
 
+    async function exportPublic(format) {
+      if (downloadRequest) return;
+      const request = downloadRequest = new AbortController();
+      const all = format === 'json';
+      const scope = all ? {} : { aimag, soum };
+      const hazard = exportHazard.value;
+      const label = all ? 'бүх нутаг дэвсгэр' : scopeLabel();
+      exportJson.disabled = exportCsv.disabled = exportHazard.disabled = true;
+      exportCancel.hidden = false;
+      exportStatus.textContent = 'Татах файлыг бэлтгэж байна. Нутаг дэвсгэрийн хүрээ ' + label + '.';
+      request.signal.addEventListener('abort', () => {
+        exportStatus.textContent = 'Таталтыг цуцаллаа.';
+        finishDownload(request);
+      }, { once: true });
+      try {
+        await ensureConnection();
+        if (request.signal.aborted) return;
+        const rows = await P.readRecords(client, scope, { inputs: true, signal: request.signal });
+        if (request.signal.aborted) return;
+        if (!rows.length) {
+          exportStatus.textContent = 'Энэ хүрээнд татах нийтлэгдсэн үнэлгээ байхгүй.';
+          return;
+        }
+        if (all) download('ersdel-niitlegdsan-unelgee.json', JSON.stringify({
+          format: 'risk-survey-public-v1', assessments: rows.map(P.snapshot),
+        }, null, 2), 'application/json;charset=utf-8');
+        else download('ersdel-shuusen-' + (hazard || 'buh-ayuul') + '.csv', P.assessmentsCsv(rows, hazard), P.CSV_TYPE);
+        exportStatus.textContent = rows.length.toLocaleString('mn-MN') + ' үнэлгээний файл бэлэн боллоо. Хүрээ ' + label + '.';
+      } catch {
+        if (!request.signal.aborted) exportStatus.textContent = 'Файлыг бэлтгэж чадсангүй. Дахин оролдоно уу.';
+      } finally {
+        finishDownload(request);
+      }
+    }
+
+    function finishDownload(request) {
+      if (request !== downloadRequest) return;
+      downloadRequest = undefined;
+      exportJson.disabled = exportCsv.disabled = exportHazard.disabled = false;
+      exportCancel.hidden = true;
+    }
+
     aimagSelect.onchange = () => { aimag = aimagSelect.value; soum = ''; changeScope(); };
     filterSoum.onchange = () => { soum = filterSoum.value; changeScope(); };
     latestToggle.onclick = () => { latest = !latest; changeScope(); };
-    demoToggle.onclick = () => {
-      demo = !demo;
-      renderFilters();
-      loadDashboard();
-      if (!demo) loadList();
-    };
+    const example = $('method-example');
+    example.addEventListener('toggle', () => {
+      const output = $('example-results');
+      if (!example.open || output.hasChildNodes()) return;
+      output.append(...reportView(C.compute(exampleInputs()), {
+        title: 'Арга зүйн жишээ үнэлгээ',
+        note: 'Энэ хэсэгт тооцооллыг жишээ өгөгдлөөр үзүүлэв.',
+        example: true,
+      }));
+    });
     retry.onclick = reloadPublicData;
-    filterRetry.onclick = loadAreas;
+    filterRetry.onclick = reloadPublicData;
     refresh.onclick = () => { reloadPublicData(); loadList(); };
     prev.onclick = () => loadList(page - 1);
     next.onclick = () => loadList(page + 1);
     library.addEventListener('toggle', () => loadList());
+    exportHazard.append(...C.HAZARDS.map((hazard) => h('option', { value: hazard.id }, hazard.name)));
+    exportJson.onclick = () => exportPublic('json');
+    exportCsv.onclick = () => exportPublic('csv');
+    exportCancel.onclick = () => downloadRequest?.abort();
     publisherToggle.onclick = () => {
-      if (publisherPanel.hidden && userId && !access.can_publish) checkPermission();
-      showPublisher(publisherPanel.hidden);
+      const opening = publisherPanel.hidden;
+      if (opening && userId && !access.can_publish) checkPermission();
+      showPublisher(opening);
+      if (opening) (userId ? signOut : linkToken ? confirmLink : $('publisher-email')).focus();
     };
+    publisherPanel.addEventListener('keydown', (event) => {
+      if (event.key !== 'Escape') return;
+      showPublisher(false);
+      publisherToggle.focus();
+    });
+    surveySignIn.onclick = () => {
+      showPublisher(true);
+      (linkToken ? confirmLink : $('publisher-email')).focus();
+    };
+    locationRetry.onclick = prepareSurvey;
     soumSelect.onchange = () => {
       const match = soums.find((entry) => entry.id === soumSelect.value);
       setDraftLocation(match?.id, match ? locationName(match) : '');
     };
 
-    if (authCode || authError) showPublisher(true);
+    renderFilters();
+    renderPublisher();
+    if (authCode || authError || linkToken) showPublisher(true);
     reloadPublicData();
-    return { updateLocation, prepareSurvey };
+    return {
+      updateLocation, prepareSurvey, readCatalogue, openPublished, publicationTime,
+      publicClient: async () => { await ensureConnection(); return client; },
+      openArchive: () => {
+        library.open = true;
+      },
+    };
   }
 
   window.AssessmentLibrary = { init };
