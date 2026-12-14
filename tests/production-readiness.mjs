@@ -1,0 +1,125 @@
+﻿import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { runInNewContext } from 'node:vm';
+import { createRequire } from 'node:module';
+import { siteFiles } from '../scripts/site-files.mjs';
+
+const require = createRequire(import.meta.url);
+const C = require('../src/risk-core.js');
+const M = require('../src/dashboard-metrics.js');
+const P = require('../src/public-data.js');
+
+const weights = [
+  [10, 8, 8, 7],
+  [5, 5, 2, 2, 2, 2, 3, 1, 2, 3, 3, 3],
+  [3, 3, 3, 2, 1, 2, 2, 1, 1, 2, 2, 2, 2, 2, 2],
+  [1, 1, 2, 2, 1, 1, 1, 1, 2, 1, 2, 2, 2, 2, 2, 2, 1, 1, 1, 1, 1, 1, 1, 1],
+];
+assert.deepEqual(C.SHEET_ORDER.map((id) => C.SHEETS[id].indicators.map(({ weight }) => weight)), weights);
+assert.equal(C.COMPONENT_WEIGHT, 0.33);
+assert.equal(C.HAZARDS.length, 9);
+
+const a = C.emptyInputs(), b = C.emptyInputs();
+const expectedA = C.HAZARDS.map(() => [0, 0, 0, 0]);
+const expectedB = C.HAZARDS.map(() => [0, 0, 0, 0]);
+const totals = [];
+C.SHEET_ORDER.forEach((sheet, s) => {
+  C.SHEETS[sheet].indicators.forEach(({ id }, i) => {
+    a[sheet][id] = {};
+    b[sheet][id] = {};
+    C.HAZARDS.forEach(({ id: hazard }, j) => {
+      const first = (s + i + j) % 4;
+      const second = (2 * s + 3 * i + j + 1) % 4;
+      if (first) a[sheet][id][hazard] = first;
+      if (second) b[sheet][id][hazard] = second;
+      expectedA[j][s] += first * weights[s][i];
+      expectedB[j][s] += second * weights[s][i];
+      if (first + second) totals.push([sheet, id, hazard, first + second]);
+    });
+  });
+});
+
+const precise = (observed, expected) => assert.ok(Math.abs(observed - expected) < 1e-10, observed + ' != ' + expected);
+const risk = ([hazard, exposure, vulnerability, capacity]) => (hazard + exposure + vulnerability - capacity) * 0.33;
+const expectedMean = expectedA.map((row, i) => row.map((value, j) => (value + expectedB[i][j]) / 2));
+for (const [actual, expected] of [[C.compute(a), expectedA], [C.compute(b), expectedB], [C.computeAverage(totals, 2), expectedMean]]) {
+  actual.rows.forEach((row, i) => {
+    assert.equal(row.id, C.HAZARDS[i].id);
+    for (const [component, j] of C.SHEET_ORDER.map((id, j) => [id, j])) precise(row[component], expected[i][j]);
+    precise(row.risk, risk(expected[i]));
+  });
+  C.SHEET_ORDER.forEach((component, j) => precise(actual.idx[component], expected.reduce((sum, row) => sum + row[j], 0) / 9));
+  precise(actual.idx.risk, expected.reduce((sum, row) => sum + risk(row), 0) / 9);
+  const ranked = [...actual.rows].sort((x, y) => y.risk - x.risk);
+  assert.deepEqual(ranked.map((row) => row.rank), [1, 2, 3, 4, 5, 6, 7, 8, 9]);
+  precise(M.contributions(actual.idx).at(-1).end, actual.idx.risk);
+}
+
+const bands = C.defaultThresholds();
+for (const [boundary, below, at] of [[bands[0], 'low', 'mid'], [bands[1], 'mid', 'high']]) {
+  assert.equal((boundary - 0.000001).toFixed(2), boundary.toFixed(2));
+  assert.equal(C.riskLevel(boundary - 0.000001, bands), below);
+  assert.equal(C.riskLevel(boundary, bands), at);
+  assert.equal(C.riskLevel(boundary + 0.000001, bands), at);
+}
+
+const zero = C.emptyInputs();
+zero.hazard.freq = { wildfire: 1 };
+for (const id of ['c1', 'c2', 'c3', 'c4', 'c5', 'c6', 'c7', 'c8']) zero.capacity[id] = { wildfire: 1 };
+assert.equal(C.compute(zero).rows[0].risk, 0);
+const record = {
+  id: 'published', created_at: '2025-10-01T16:05:00+00:00', area: '   =example("текст")',
+  year: null, soum_id: '18107', aimag: 'Завхан', soum_name: 'Асгат', methodology_id: 'excel-v1',
+  inputs: { ...zero, private: { identifier: 5 } }, thresholds: null, owner_id: 'restricted',
+  profile_id: 'restricted', email: 'restricted', access_token: 'restricted',
+};
+const publicRecord = P.snapshot(record);
+assert.deepEqual(Object.keys(publicRecord).sort(), [
+  'aimag', 'area', 'id', 'inputs', 'methodologyId', 'publishedAt', 'soumId', 'soumName', 'thresholds', 'year',
+]);
+assert.deepEqual(publicRecord.inputs, zero);
+assert.equal(P.publicationTime(record.created_at), '2025.10.02 00:05');
+const wildfireCsv = P.assessmentsCsv([record], 'wildfire');
+assert.equal(wildfireCsv.codePointAt(0), 0xfeff);
+assert.match(wildfireCsv, /"'   =example\(""текст""\)"/u);
+assert.match(wildfireCsv, /,"0","Бага","1","Тооцоолсон"\r\n$/u);
+assert.doesNotMatch(wildfireCsv, /restricted|Объектын/u);
+assert.match(P.assessmentsCsv([record], 'flood'), /,"Үер",,,,,,,,"Мэдээлэлгүй"\r\n$/u);
+assert.match(P.assessmentsCsv([{ ...record, methodology_id: 'different' }], 'wildfire'),
+  /,"Ой, хээрийн түймэр",,,,,,,,"Арга зүйн тооцоо байхгүй"\r\n$/u);
+assert.equal(P.csv([[-33.660000000000004, '@sample', 'Ой, хээр']]),
+  '\uFEFF"-33.660000000000004","\'@sample","Ой, хээр"\r\n');
+
+const second = { ...record, id: 'second', year: 2024, methodology_id: 'different', created_at: '2026-01-01T00:00:00+00:00' };
+assert.deepEqual(P.publishedMetadata([record, second]), {
+  count: 2, areaCount: 1, years: [2024], undated: 1, methods: ['different', 'excel-v1'], latest: second.created_at,
+});
+
+// Check the deployment allowlist covers every relative runtime asset without including repository data.
+const html = await readFile(new URL('../index.html', import.meta.url), 'utf8');
+for (const [, asset] of html.matchAll(/<(?:script|link)\b[^>]+?(?:src|href)="([^"]+)"/g)) {
+  assert.ok(siteFiles.includes(asset), asset);
+}
+assert.ok(!siteFiles.some((name) => /(?:^|\/)(?:keys|tests|supabase|\.env)(?:\/|$)/.test(name)));
+const config = { window: {} };
+runInNewContext(await readFile(new URL('../src/supabase-config.js', import.meta.url), 'utf8'), config);
+assert.deepEqual(Object.keys(config.window.RISK_SURVEY_SUPABASE).sort(), ['publishableKey', 'url']);
+assert.ok(config.window.RISK_SURVEY_SUPABASE.publishableKey.startsWith('sb_publishable_'));
+
+// Older installations retire their legacy cache and unregister their service worker.
+const events = {}, retired = [];
+runInNewContext(await readFile(new URL('../sw.js', import.meta.url), 'utf8'), {
+  self: {
+    addEventListener: (type, handler) => { events[type] = handler; },
+    skipWaiting: async () => { retired.push('skip'); },
+    registration: { unregister: async () => { retired.push('unregister'); } },
+  },
+  caches: { delete: async (name) => { retired.push(name); } },
+});
+for (const type of ['install', 'activate']) {
+  let pending;
+  events[type]({ waitUntil: (value) => { pending = value; } });
+  await pending;
+}
+assert.deepEqual(retired, ['skip', 'sos-v1', 'unregister']);
+console.log('production readiness checks OK');

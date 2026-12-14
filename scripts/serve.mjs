@@ -1,11 +1,9 @@
 import { readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
+import { siteFiles } from './site-files.mjs';
 
 const address = 'http://127.0.0.1:8000';
-const files = new Set([
-  '/index.html', '/sw.js', '/src/style.css', '/src/risk-core.js',
-  '/src/supabase-config.js', '/src/assessments.js', '/src/app.js',
-]);
+const files = new Set(siteFiles.map((name) => '/' + name));
 const mimeTypes = { html: 'text/html', js: 'text/javascript', css: 'text/css' };
 
 createServer(async (req, res) => {

@@ -3,93 +3,276 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Гамшгийн эрсдэлийн судалгаа</title>
-  <meta name="description" content="Гамшгийн эрсдэлийн ерөнхий судалгаа: аюул, өртөнгө, эмзэг байдал, чадавхын үнэлгээгээр эрсдэлийн индекс тооцох программ.">
+  <title>Гамшгийн эрсдэлийн ерөнхий судалгаа</title>
+  <meta name="description" content="Гамшгийн эрсдэлийн нийтлэгдсэн үнэлгээг нутаг дэвсгэрээр харах, судалгаа бөглөх, арга зүйтэй танилцах.">
   <link rel="stylesheet" href="src/style.css">
 </head>
 <body>
+  <svg xmlns="http://www.w3.org/2000/svg" class="icon-library" aria-hidden="true">
+    <symbol id="icon-shield" viewBox="0 0 24 24"><path d="M12 22s7.5-3.4 7.5-10.4V5.5L12 2.5l-7.5 3v6.1C4.5 18.6 12 22 12 22Z"/><path d="M8.5 12h2l1-2.5 1.5 5 1.2-2.5h1.3"/></symbol>
+    <symbol id="icon-grid" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="6.5" height="6.5" rx="1"/><rect x="14" y="3.5" width="6.5" height="6.5" rx="1"/><rect x="3.5" y="14" width="6.5" height="6.5" rx="1"/><rect x="14" y="14" width="6.5" height="6.5" rx="1"/></symbol>
+    <symbol id="icon-pin" viewBox="0 0 24 24"><path d="M19 10c0 5-7 10.5-7 10.5S5 15 5 10a7 7 0 1 1 14 0Z"/><circle cx="12" cy="10" r="2.3"/></symbol>
+    <symbol id="icon-archive" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="4.5" rx="1"/><path d="M5 8.5V20h14V8.5M10 13h4"/></symbol>
+    <symbol id="icon-book" viewBox="0 0 24 24"><path d="M12 5.5c-2.5-2-6.5-2-9-1v14c2.5-1 6.5-1 9 1 2.5-2 6.5-2 9-1v-14c-2.5-1-6.5-1-9 1v14"/></symbol>
+    <symbol id="icon-edit" viewBox="0 0 24 24"><path d="M13 5H5v15h15v-8M10 14l.7-3.2 7.1-7.1 2.5 2.5-7.1 7.1Z"/></symbol>
+    <symbol id="icon-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.5"/><path d="M4.5 20v-1a5 5 0 0 1 5-5h5a5 5 0 0 1 5 5v1"/></symbol>
+    <symbol id="icon-filter" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/><circle cx="8" cy="6" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="10" cy="18" r="2"/></symbol>
+    <symbol id="icon-chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+    <symbol id="icon-arrow" viewBox="0 0 24 24"><path d="M4 12h15m-6-6 6 6-6 6"/></symbol>
+    <symbol id="icon-download" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></symbol>
+    <symbol id="icon-upload" viewBox="0 0 24 24"><path d="M12 16V4m-5 5 5-5 5 5M4 16v4h16v-4"/></symbol>
+    <symbol id="icon-print" viewBox="0 0 24 24"><path d="M7 8V3h10v5m-10 9H4V8h16v9h-3M7 14h10v7H7Zm9-3h1"/></symbol>
+    <symbol id="icon-moon" viewBox="0 0 24 24"><path d="M20.5 15.2A8.7 8.7 0 0 1 8.8 3.5a8.7 8.7 0 1 0 11.7 11.7Z"/></symbol>
+    <symbol id="icon-flame" viewBox="0 0 24 24"><path d="M12 2c1 4-2 5.5-2 8a2 2 0 0 0 4 0c0-1 .5-2 1.5-3 2 2 4 4.7 4 7.5a7.5 7.5 0 0 1-15 0c0-3 1.6-5.4 3-7a3 3 0 0 0 1 2.5C8.5 7 12 5 12 2Z"/><path d="M9 17.5c0-1.5 1.5-2.8 3-4 1.5 1.2 3 2.5 3 4a3 3 0 0 1-6 0Z"/></symbol>
+    <symbol id="icon-building" viewBox="0 0 24 24"><path d="M3 21h18M5 21V7l7-4v18m0-12h7v12M8 9v1m0 3v1m0 3v1m7-5h1m-1 4h1"/></symbol>
+    <symbol id="icon-livestock" viewBox="0 0 24 24"><path d="M7 8 3 6v4l4 2m10-4 4-2v4l-4 2M7 8a5 5 0 0 1 10 0v6l-2 5H9l-2-5Zm2 7h6"/><path d="M10 10h.01M14 10h.01"/></symbol>
+    <symbol id="icon-wind" viewBox="0 0 24 24"><path d="M3 8h10a2.5 2.5 0 1 0-2.5-2.5M3 12h15a2.5 2.5 0 1 0-2.5-2.5M3 16h10a2.5 2.5 0 1 1-2.5 2.5"/></symbol>
+    <symbol id="icon-snow" viewBox="0 0 24 24"><path d="M12 3v18M4.2 7.5l15.6 9M4.2 16.5l15.6-9M9 5l3 2 3-2m-6 14 3-2 3 2M4.8 11l3.2-1.3-.4-3.5m11.6 6.8L16 14.3l.4 3.5m-11.6-4.8L8 14.3l-.4 3.5m11.6-6.8L16 9.7l.4-3.5"/></symbol>
+    <symbol id="icon-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3M4.9 4.9 7 7m10 10 2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/></symbol>
+    <symbol id="icon-flood" viewBox="0 0 24 24"><path d="m4 10 8-6 8 6m-13-2v5m10-5v5M3 16c1.6 0 1.6-1.5 3-1.5S7.4 16 9 16s1.6-1.5 3-1.5 1.4 1.5 3 1.5 1.6-1.5 3-1.5 1.4 1.5 3 1.5M3 20c1.6 0 1.6-1.5 3-1.5S7.4 20 9 20s1.6-1.5 3-1.5 1.4 1.5 3 1.5 1.6-1.5 3-1.5 1.4 1.5 3 1.5"/></symbol>
+    <symbol id="icon-water" viewBox="0 0 24 24"><path d="M12 3c2 3.2 6 7.4 6 11a6 6 0 0 1-12 0c0-3.6 4-7.8 6-11Zm-2.8 11.5a2.8 2.8 0 0 0 2.8 2.8"/></symbol>
+    <symbol id="icon-quake" viewBox="0 0 24 24"><path d="M2 12h5l2-7 4 14 2-7h7"/></symbol>
+  </svg>
+  <a class="skip-link" href="#main-content">Үндсэн агуулга руу шилжих</a>
   <header class="top">
     <div class="wrap top-in">
-      <div>
-        <h1>Гамшгийн эрсдэлийн ерөнхий судалгаа</h1>
-        <p class="sub">Эрсдэл = (Аюул + Өртөнгө + Эмзэг байдал) × 0.33 − Чадавх × 0.33</p>
+      <button type="button" id="home-link" class="brand">
+        <span class="brand-icon"><svg class="icon" aria-hidden="true"><use href="#icon-shield"/></svg></span>
+        <span>Гамшгийн эрсдэлийн<br>ерөнхий судалгаа</span>
+      </button>
+      <div class="account-actions">
+        <button id="publisher-toggle" type="button" aria-expanded="false" aria-controls="publisher-panel">
+          <svg class="icon" aria-hidden="true"><use href="#icon-user"/></svg><span>Нэвтрэх</span>
+        </button>
+        <button id="show-survey" type="button" class="primary">
+          <svg class="icon" aria-hidden="true"><use href="#icon-edit"/></svg>Судалгаа бөглөх
+        </button>
       </div>
-      <nav class="page-nav" aria-label="Үндсэн цэс">
-        <button id="show-dashboard" type="button" aria-current="page">Эрсдэлийн үнэлгээ</button>
-        <button id="show-survey" type="button" class="primary">Судалгаа бөглөх</button>
-        <button id="show-method" type="button">Арга зүй</button>
-        <button id="publisher-toggle" type="button" aria-expanded="false" aria-controls="publisher-panel">Нэвтрэх</button>
-      </nav>
     </div>
     <div id="publisher-panel" class="wrap" hidden>
-      <form id="publisher-sign-in" class="meta" hidden>
-        <label>Имэйл <input id="publisher-email" type="email" autocomplete="email" required></label>
-        <button type="submit">Нэвтрэх холбоос авах</button>
-      </form>
-      <div id="publisher-actions" class="actions" hidden>
-        <button id="publisher-sign-out" type="button">Гарах</button>
+      <div class="panel account-panel">
+        <h2>Үнэлгээ илгээх эрх</h2>
+        <form id="publisher-sign-in" class="meta" hidden>
+          <label>Имэйл хаяг <input id="publisher-email" type="email" autocomplete="email" required></label>
+          <button type="submit" class="primary">Нэвтрэх холбоос авах</button>
+        </form>
+        <button id="publisher-confirm-link" type="button" class="primary" hidden>Нэвтрэлтийг баталгаажуулах</button>
+        <div id="publisher-actions" class="actions" hidden>
+          <button id="publisher-sign-out" type="button">Гарах</button>
+        </div>
+        <p id="publisher-status" class="muted" role="status"></p>
       </div>
       <p id="publisher-status" class="muted" role="status"></p>
     </div>
+    <div class="nav-band">
+      <nav class="wrap page-nav" aria-label="Үндсэн цэс">
+        <button id="show-dashboard" type="button" aria-current="page">
+          <svg class="icon" aria-hidden="true"><use href="#icon-grid"/></svg>Ерөнхий тойм
+        </button>
+        <button id="show-areas" type="button">
+          <svg class="icon" aria-hidden="true"><use href="#icon-pin"/></svg>Нутаг дэвсгэр
+        </button>
+        <button id="show-data" type="button">
+          <svg class="icon" aria-hidden="true"><use href="#icon-archive"/></svg>Нээлттэй өгөгдөл
+        </button>
+        <button id="show-method" type="button">
+          <svg class="icon" aria-hidden="true"><use href="#icon-book"/></svg>Арга зүй
+        </button>
+      </nav>
+    </div>
   </header>
 
-  <main class="wrap">
-    <section id="dashboard-page" aria-label="Эрсдэлийн үнэлгээ">
-      <div class="panel dashboard-controls">
-        <div class="meta">
-          <label>Аймаг, нийслэл <select id="filter-aimag" disabled><option value="">Бүх аймаг, нийслэл</option></select></label>
-          <label>Сум, дүүрэг <select id="filter-soum" disabled><option value="">Бүх сум, дүүрэг</option></select></label>
+  <main id="main-content" class="wrap" tabindex="-1">
+    <section id="dashboard-page" aria-labelledby="dashboard-title">
+      <header class="overview">
+        <div class="overview-content">
+          <h1 id="dashboard-title" tabindex="-1">Гамшгийн эрсдэлийн үнэлгээ</h1>
+          <p>Нийтлэгдсэн үнэлгээг нутаг дэвсгэрээр шүүж, аюул тус бүрийн эрсдэлийн индексийг харьцуулна уу.</p>
+          <p class="overview-note">Энэ сайт нь үнэлгээнд үндэслэсэн эрсдэлийн индексийг харуулна. Шууд сэрэмжлүүлэг, гамшгийн таамаг гаргахгүй.</p>
         </div>
-        <div class="actions">
-          <button id="latest-only" type="button" aria-pressed="false">Зөвхөн сүүлийн үнэлгээ</button>
-          <button id="btn-demo" type="button" aria-pressed="false">Жишээ өгөгдөл</button>
+        <div class="overview-art" aria-hidden="true"><span></span></div>
+      </header>
+
+      <section class="panel dashboard-controls" aria-labelledby="area-title">
+        <h2 id="area-title" tabindex="-1"><svg class="icon" aria-hidden="true"><use href="#icon-filter"/></svg>Үнэлгээг шүүх</h2>
+        <div class="filter-row">
+          <div class="meta">
+            <label>Аймаг, нийслэл <select id="filter-aimag" disabled><option value="">Бүх аймаг, нийслэл</option></select></label>
+            <label>Сум, дүүрэг <select id="filter-soum" disabled><option value="">Бүх сум, дүүрэг</option></select></label>
+          </div>
+          <button id="latest-only" class="toggle" type="button" aria-pressed="false">
+            <span class="toggle-track" aria-hidden="true"></span>Зөвхөн сүүлийн үнэлгээ
+          </button>
         </div>
         <p id="filter-status" class="muted" role="status"></p>
         <button id="filter-retry" type="button" hidden>Шүүлтүүрийг дахин ачаалах</button>
-      </div>
-      <p id="dashboard-status" class="muted" role="status"></p>
-      <button id="dashboard-retry" type="button" hidden>Дахин ачаалах</button>
-      <div id="dashboard-results"></div>
-      <details id="assessment-library" class="panel">
-        <summary>Нийтлэгдсэн үнэлгээнүүд</summary>
-        <p id="library-status" class="muted" role="status"></p>
-        <div class="actions">
-          <button id="library-refresh" type="button">Жагсаалтыг шинэчлэх</button>
-          <button id="library-prev" type="button" hidden>Өмнөх</button>
-          <button id="library-next" type="button" hidden>Дараах</button>
+      </section>
+
+      <div class="panel dashboard-feedback">
+        <span class="empty-icon"><svg class="icon" aria-hidden="true"><use href="#icon-archive"/></svg></span>
+        <div>
+          <p id="dashboard-status" role="status"></p>
+          <button id="dashboard-retry" type="button" hidden>Дахин ачаалах</button>
         </div>
-        <ul id="library-list"></ul>
+      </div>
+      <div id="dashboard-results"></div>
+      <section id="open-data" class="panel open-data" aria-labelledby="open-data-title">
+        <h2 id="open-data-title" tabindex="-1">Нээлттэй өгөгдөл</h2>
+        <div class="open-data-options">
+          <div>
+            <h3>Бүх нийтлэгдсэн үнэлгээ</h3>
+            <p class="muted">Нутаг дэвсгэр, судалгааны он, нийтэлсэн огноо, арга зүйн код, хариулт болон хадгалсан босго.</p>
+            <button id="export-public-json" type="button">
+              <svg class="icon" aria-hidden="true"><use href="#icon-download"/></svg>Бүх үнэлгээг JSON файлаар татах
+            </button>
+          </div>
+          <div>
+            <h3>Нутаг дэвсгэрээр шүүсэн дүн</h3>
+            <p id="export-scope" class="muted"></p>
+            <p class="muted">Сонгосон нутаг дэвсгэрийн нийтлэлт тус бүрийн дүнг гаргана.</p>
+            <label for="export-hazard">Аюулын төрөл</label>
+            <select id="export-hazard"><option value="">Бүх аюул</option></select>
+            <button id="export-public-csv" type="button">
+              <svg class="icon" aria-hidden="true"><use href="#icon-download"/></svg>Шүүсэн дүнг CSV файлаар татах
+            </button>
+          </div>
+        </div>
+        <div class="actions">
+          <button id="data-method" type="button">Арга зүйг үзэх</button>
+          <button id="export-cancel" type="button" hidden>Таталтыг цуцлах</button>
+        </div>
+        <p id="export-status" class="muted" role="status"></p>
+      </section>
+      <details id="assessment-library" class="panel library">
+        <summary>
+          <span class="empty-icon"><svg class="icon" aria-hidden="true"><use href="#icon-archive"/></svg></span>
+          <span><strong>Нийтлэгдсэн үнэлгээнүүд</strong><small>Сонгосон нутаг дэвсгэрийн үнэлгээ тус бүрийг үзэж, JSON файлаар татах</small></span>
+          <svg class="icon disclosure-icon" aria-hidden="true"><use href="#icon-chevron"/></svg>
+        </summary>
+        <div class="library-content">
+          <p id="library-status" class="muted" role="status"></p>
+          <ul id="library-list"></ul>
+          <div class="actions">
+            <button id="library-refresh" type="button">Жагсаалтыг шинэчлэх</button>
+            <button id="library-prev" type="button" hidden>Өмнөх</button>
+            <button id="library-next" type="button" hidden>Дараах</button>
+          </div>
+        </div>
       </details>
     </section>
 
-    <section id="survey-page" aria-labelledby="survey-title" hidden>
-      <div class="panel survey-controls">
-        <h2 id="survey-title" tabindex="-1">Судалгаа бөглөх</h2>
-        <p class="muted">Ноорог энэ браузерт хадгалагдана. Илгээсний дараа үнэлгээ нийтэд харагдана.</p>
-        <div class="meta">
-          <label>Сум, дүүрэг <select id="assessment-soum" disabled><option value="">Сум, дүүрэг сонгох</option></select></label>
-          <label>Судалгааны он <input id="year" type="number" min="2000" max="2100" placeholder="2026"></label>
-          <button id="assessment-publish" type="button" class="primary" hidden>Үнэлгээ илгээх</button>
+    <section id="geography-page" aria-labelledby="geography-title" hidden>
+      <header class="page-intro">
+        <div>
+          <h1 id="geography-title" tabindex="-1">Нутаг дэвсгэр</h1>
+          <p class="muted">Аймаг, нийслэл, сум, дүүргийн нийтлэгдсэн үнэлгээг судалгааны оноор шүүж, аюул тус бүрээр харьцуулна уу.</p>
         </div>
-        <p id="submission-status" class="muted" role="status"></p>
+        <button id="geo-refresh" type="button">Өгөгдлийг шинэчлэх</button>
+      </header>
+      <section class="panel geo-filters" aria-labelledby="geo-filter-title">
+        <h2 id="geo-filter-title">Харьцуулах хүрээ</h2>
+        <div class="meta">
+          <label>Газар зүйн түвшин
+            <select id="geo-level"><option value="aimag">Аймаг, нийслэл</option><option value="soum">Сум, дүүрэг</option></select>
+          </label>
+          <label>Аймаг, нийслэл <select id="geo-aimag"><option value="">Бүгд</option></select></label>
+          <label>Сум, дүүрэг <select id="geo-soum"><option value="">Бүгд</option></select></label>
+          <label>Судалгааны он <select id="geo-period"><option value="">Бүх он</option></select></label>
+          <label>Харуулах дүн
+            <select id="geo-mode"><option value="average">Дундаж үнэлгээ</option><option value="latest">Сүүлийн үнэлгээ</option></select>
+          </label>
+        </div>
+      </section>
+      <p id="geo-status" class="panel geo-status" role="status" hidden></p>
+      <div id="geo-coverage"></div>
+      <div class="geo-workspace">
+        <section id="geo-comparison" class="panel" aria-labelledby="geo-comparison-title"></section>
+        <section id="geo-directory" class="panel" aria-labelledby="geo-directory-title"></section>
       </div>
-      <nav class="tabs" id="tabs" role="tablist" aria-label="Судалгааны хэсгүүд"></nav>
-      <div id="view"></div>
-      <div class="actions draft-actions">
-        <button id="btn-export" type="button">JSON хадгалах</button>
-        <button id="btn-import" type="button">JSON нээх</button>
-        <button id="btn-csv" type="button">CSV (дүн) татах</button>
-        <button id="btn-print" type="button">Хэвлэх</button>
-        <input id="file" type="file" accept="application/json,.json" hidden>
-      </div>
+      <section id="geo-profile" aria-labelledby="geo-profile-title" hidden></section>
     </section>
 
-    <section id="method-page" aria-label="Арга зүй" hidden></section>
+    <section id="survey-page" aria-labelledby="survey-title" hidden>
+      <header class="survey-heading">
+        <div>
+          <h1 id="survey-title" tabindex="-1">Судалгаа бөглөх</h1>
+          <p class="muted">Үнэлгээний хэсгүүдийг бөглөж, нийтэд илгээхийн өмнө дүнгээ хянана уу.</p>
+          <p id="draft-save-status" class="draft-status" role="status"></p>
+        </div>
+        <div class="survey-progress">
+          <label for="draft-progress">Бөглөсөн хариулт <strong id="draft-progress-percent"></strong></label>
+          <progress id="draft-progress" value="0" aria-describedby="draft-progress-count"></progress>
+          <p id="draft-progress-count" class="muted"></p>
+        </div>
+      </header>
+      <div class="survey-workspace">
+        <div class="survey-sidebar">
+          <div class="tabs" id="tabs" role="tablist" aria-label="Судалгааны хэсгүүд"></div>
+        </div>
+        <div class="survey-content">
+          <div id="survey-step-panel" role="tabpanel" aria-labelledby="tab-info">
+            <section id="survey-info" class="panel survey-controls" aria-labelledby="survey-area-title">
+              <h2 id="survey-area-title" tabindex="-1">Ерөнхий мэдээлэл</h2>
+              <div class="meta">
+                <label>Сум, дүүрэг <select id="assessment-soum" aria-describedby="survey-location-status" disabled><option value="">Сум, дүүрэг сонгох</option></select></label>
+                <div class="survey-year-field">
+                  <label for="year">Судалгааны он</label>
+                  <input id="year" type="number" min="2000" max="2100" aria-describedby="survey-year-hint">
+                  <small id="survey-year-hint" class="muted">Заавал бөглөхгүй. Оруулах бол 2000–2100 оны хооронд байна.</small>
+                </div>
+              </div>
+              <p id="survey-location-status" class="muted" role="status"></p>
+              <button id="survey-location-retry" type="button" hidden>Жагсаалтыг дахин ачаалах</button>
+              <p id="survey-info-error" class="survey-error" role="alert" hidden></p>
+            </section>
+            <div id="view"></div>
+            <section id="survey-publish" class="panel" aria-labelledby="survey-publish-title" hidden>
+              <h3 id="survey-publish-title">Үнэлгээг нийтэд илгээх</h3>
+              <p>Илгээсний дараа нутаг дэвсгэр, он, хариулт болон эрсдэлийн босго нийтэд нээлттэй болно.</p>
+              <p id="review-draft-status" class="draft-status"></p>
+              <p id="publish-validation" class="survey-error" role="alert" hidden></p>
+              <button id="publish-fix" type="button" hidden></button>
+              <p id="submission-status" class="muted" role="status"></p>
+              <div class="actions">
+                <button id="survey-sign-in" type="button" hidden>Нэвтрэх</button>
+                <button id="assessment-publish" type="button" class="primary" hidden>Үнэлгээ илгээх</button>
+              </div>
+            </section>
+          </div>
+          <div id="survey-step-actions" class="survey-step-actions"></div>
+        </div>
+      </div>
+      <section class="panel draft-tools" aria-labelledby="draft-tools-title">
+        <h2 id="draft-tools-title">Нооргийн файл</h2>
+        <div class="actions draft-actions">
+          <button id="btn-export" type="button"><svg class="icon" aria-hidden="true"><use href="#icon-download"/></svg>JSON хадгалах</button>
+          <button id="btn-import" type="button"><svg class="icon" aria-hidden="true"><use href="#icon-upload"/></svg>JSON нээх</button>
+          <button id="btn-csv" type="button"><svg class="icon" aria-hidden="true"><use href="#icon-download"/></svg>Дүнг CSV файлаар татах</button>
+          <button id="btn-print" type="button"><svg class="icon" aria-hidden="true"><use href="#icon-print"/></svg>Хэвлэх</button>
+          <input id="file" type="file" accept="application/json,.json" hidden>
+        </div>
+        <p id="draft-file-status" class="muted" role="status"></p>
+      </section>
+    </section>
+
+    <section id="method-page" aria-labelledby="method-title" hidden></section>
   </main>
+  <article id="public-print"></article>
+  <footer class="wrap site-footer">
+    <button id="theme-toggle" type="button" aria-pressed="false">
+      <svg class="icon" aria-hidden="true"><use href="#icon-moon"/></svg>Харанхуй горим
+    </button>
+  </footer>
 
   <script src="src/risk-core.js"></script>
+  <script src="src/dashboard-metrics.js"></script>
+  <script src="src/geography-data.js"></script>
+  <script src="src/public-data.js"></script>
+  <script src="src/public-dashboard.js"></script>
+  <script src="src/geography.js"></script>
   <script src="src/supabase-config.js"></script>
   <script src="src/assessments.js"></script>
+  <script src="src/survey-editor.js"></script>
   <script src="src/app.js"></script>
 </body>
 </html>
