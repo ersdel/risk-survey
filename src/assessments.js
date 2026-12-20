@@ -2,8 +2,7 @@
   'use strict';
   const C = window.RiskCore;
   const P = window.PublicData;
-  const SDK_URL = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js';
-  const SDK_HASH = 'sha384-A97u3Qnt9GZHURO9YJZRe7VQgGUeFzcv6I1oIGnUTxQrCxnpQMwR0/G8F2zt9abZ';
+  const Auth = window.SurveyAuth;
   const LIST_FIELDS = 'id,created_at,area,year,soum_id';
   const DETAIL_FIELDS = LIST_FIELDS + ',inputs,thresholds';
   const LOCATION_FIELDS = 'aimag,soum_name';
@@ -14,38 +13,6 @@
   const normalizeArea = (area) => String(area ?? '').trim().replace(/\s*,\s*/g, ', ').toLowerCase();
   const title = (row) => [[row.aimag, row.soum_name].filter(Boolean).join(', ') || row.area, row.year]
     .filter(Boolean).join(' · ') || 'Үнэлгээ';
-
-  function authFailure(code, fallback) {
-    if (code === 'otp_expired' || code === 'flow_state_expired' || code === 'flow_state_not_found') {
-      return `Холбоос хүчингүй эсвэл хугацаа нь дууссан байна. Шинэ холбоос авна уу. (${code})`;
-    }
-    if (code === 'bad_code_verifier' || code === 'pkce_code_verifier_not_found') {
-      return `Шинэ холбоос хүсэж, хүсэлт илгээсэн хөтчөөрөө нээнэ үү. (${code})`;
-    }
-    return /^[a-z][a-z0-9_]{0,63}$/.test(code ?? '') ? `${fallback} (${code})` : fallback;
-  }
-
-  function loadSdk() {
-    return new Promise((resolve, reject) => {
-      const script = document.createElement('script');
-      const timeout = setTimeout(failed, 15000);
-      function failed() {
-        clearTimeout(timeout);
-        script.remove();
-        reject(new Error('Supabase SDK unavailable'));
-      }
-      script.src = SDK_URL;
-      script.integrity = SDK_HASH;
-      script.crossOrigin = 'anonymous';
-      script.onload = () => {
-        clearTimeout(timeout);
-        if (window.supabase?.createClient) resolve(window.supabase);
-        else failed();
-      };
-      script.onerror = failed;
-      document.head.append(script);
-    });
-  }
 
   function invalidSubmission(field, message) {
     return Object.assign(new Error(message), { field });
@@ -97,7 +64,7 @@
     return inputs;
   }
 
-  function init({ getDraft, setDraftLocation, showValidation, clearValidation, showDashboard,
+  function init({ getDraft, setDraftLocation, setDraftAccount, showValidation, clearValidation, showDashboard, showSurvey, onSurveyAccessLost,
     onPublicChange, h, icon, tableRegion, download, reportView, publicReport }) {
     const dashboardStatus = $('dashboard-status');
     const retry = $('dashboard-retry');
@@ -124,7 +91,6 @@
     const publisherPanel = $('publisher-panel');
     const publisherStatus = $('publisher-status');
     const signIn = $('publisher-sign-in');
-    const confirmLink = $('publisher-confirm-link');
     const signOut = $('publisher-sign-out');
     const publish = $('assessment-publish');
     const soumSelect = $('assessment-soum');
@@ -132,22 +98,9 @@
     const locationStatus = $('survey-location-status');
     const locationRetry = $('survey-location-retry');
     const surveySignIn = $('survey-sign-in');
-    const here = new URL(location.href);
-    const hash = new URLSearchParams(here.hash.slice(1));
-    const authCode = here.searchParams.get('code');
-    let linkToken = hash.get('token_hash');
-    const errorParams = ['error', 'error_code', 'error_description'];
-    const hashError = errorParams.some((name) => hash.has(name));
-    const authError = hashError || errorParams.some((name) => here.searchParams.has(name));
-    const callbackErrorCode = here.searchParams.get('error_code') || hash.get('error_code');
-    if (authCode || authError || linkToken) {
-      for (const name of ['code', ...errorParams]) here.searchParams.delete(name);
-      if (hashError || linkToken) here.hash = '';
-      history.replaceState(history.state, '', here);
-    }
-
     let client, connection, catalogRequest, catalogueSource;
     let userId = null, access = {}, publisherBusy = false, permissionRequest = 0, pendingSubmission;
+    let requestedSurvey = false, permissionCheck, draftOwner = null;
     let soums = [], areas = [], aimag = '', soum = '', latest = false;
     let areaLoad, areasKnown = false;
     let page = 0, listRequest = 0, dashboardRequest = 0, areaRequest = 0;
@@ -423,9 +376,7 @@
 
     function renderPublisher() {
       publisherLabel.textContent = userId ? 'Миний бүртгэл' : 'Нэвтрэх';
-      signIn.hidden = !!userId || !!linkToken;
-      confirmLink.hidden = !!userId || !linkToken;
-      confirmLink.disabled = publisherBusy;
+      signIn.hidden = !!userId;
       surveySignIn.hidden = !!userId;
       signIn.querySelector('button').disabled = publisherBusy;
       $('publisher-actions').hidden = !userId;
@@ -435,39 +386,69 @@
       soumSelect.disabled = publisherBusy || !soums.length;
     }
 
-    async function checkPermission() {
-      const request = ++permissionRequest;
-      access = {};
-      renderPublisher();
-      publisherStatus.textContent = 'Илгээх эрхийг шалгаж байна…';
-      try {
-        const { data, error } = await client.rpc('can_publish_assessments');
-        if (error) throw error;
-        if (request !== permissionRequest) return;
-        access = { can_publish: data === true };
-        publisherStatus.textContent = access.can_publish ? 'Үнэлгээ илгээх эрхтэй.' : 'Энэ бүртгэлд үнэлгээ илгээх эрх олгоогүй байна.';
-        if (soums.length) submissionStatus.textContent = access.can_publish ? '' : publisherStatus.textContent;
-      } catch {
-        if (request === permissionRequest) publisherStatus.textContent = 'Илгээх эрхийг шалгаж чадсангүй. Дахин оролдоно уу.';
-      } finally {
-        if (request === permissionRequest) renderPublisher();
-      }
+    function closeDraft() {
+      if (!draftOwner) return;
+      draftOwner = null;
+      setDraftAccount(null);
+      onSurveyAccessLost();
     }
 
-    function setSession(session) {
+    function openRequestedSurvey() {
+      if (!requestedSurvey || !access.can_publish || !userId) return;
+      requestedSurvey = false;
+      if (draftOwner !== userId) {
+        draftOwner = userId;
+        setDraftAccount(userId);
+      }
+      showPublisher(false);
+      showSurvey();
+      prepareSurvey();
+    }
+
+    function checkPermission() {
+      if (!userId) return Promise.resolve();
+      if (permissionCheck) return permissionCheck;
+      const request = ++permissionRequest;
+      publisherStatus.textContent = 'Илгээх эрхийг шалгаж байна…';
+      const checking = (async () => {
+        try {
+          const data = await Auth.readAccess(client);
+          if (request !== permissionRequest) return;
+          access = data;
+          publisherStatus.textContent = !access.password_session ? 'Гараад имэйл, нууц үгээр дахин нэвтэрнэ үү.'
+            : access.can_publish ? 'Үнэлгээ илгээх эрхтэй.'
+            : 'Энэ бүртгэлд үнэлгээ илгээх эрх олгоогүй байна.';
+        } catch {
+          if (request !== permissionRequest) return;
+          access = {};
+          publisherStatus.textContent = 'Илгээх эрхийг шалгаж чадсангүй. Дахин оролдоно уу.';
+        }
+        if (!access.can_publish) closeDraft();
+        if (soums.length) submissionStatus.textContent = access.can_publish ? '' : publisherStatus.textContent;
+        renderPublisher();
+        openRequestedSurvey();
+        updateDeleteButton();
+      })();
+      permissionCheck = checking;
+      checking.finally(() => { if (permissionCheck === checking) permissionCheck = undefined; });
+      return checking;
+    }
+
+    function setSession(session, refresh = false) {
       const id = session?.user?.id ?? null;
-      if (id === userId) return;
+      if (id === userId) return refresh ? checkPermission() : permissionCheck || Promise.resolve();
+      permissionRequest++;
+      permissionCheck = undefined;
+      access = {};
+      closeDraft();
       userId = id;
       pendingSubmission = undefined;
-      if (id) checkPermission();
-      else {
-        permissionRequest++;
-        access = {};
-        publisherStatus.textContent = '';
-        submissionStatus.textContent = 'Үнэлгээ илгээхийн тулд нэвтэрнэ үү.';
-        renderPublisher();
-      }
+      renderPublisher();
+      if (id) return checkPermission();
+      publisherStatus.textContent = '';
+      submissionStatus.textContent = 'Үнэлгээ илгээхийн тулд нэвтэрнэ үү.';
       updateDeleteButton();
+      return Promise.resolve();
     }
 
     function readCatalogue(refresh = false) {
@@ -487,7 +468,7 @@
     }
 
     async function prepareSurvey() {
-      if (userId && !access.can_publish) checkPermission();
+      if (!access.can_publish) return;
       if (catalogRequest) return catalogRequest;
       locationRetry.hidden = true;
       locationStatus.textContent = 'Сум, дүүргийн жагсаалтыг ачаалж байна…';
@@ -514,38 +495,16 @@
     }
 
     async function connect() {
-      const config = window.RISK_SURVEY_SUPABASE;
-      if (!config?.url || !config.publishableKey?.startsWith('sb_publishable_')) {
-        throw new Error('Нийтийн сангийн холболт тохируулаагүй байна.');
-      }
-      if (!window.isSecureContext || !['http:', 'https:'].includes(location.protocol)) {
-        throw new Error('Судалгааг HTTPS эсвэл http://localhost:8000 хаягаар нээнэ үү.');
-      }
       try {
-        const endpoint = new URL(config.url);
-        const local = endpoint.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(endpoint.hostname);
-        if (endpoint.protocol !== 'https:' && !local) throw new Error('Invalid Supabase URL');
-        const sdk = await loadSdk();
-        const connected = sdk.createClient(endpoint.href, config.publishableKey, {
-          auth: { flowType: 'pkce', detectSessionInUrl: false },
-          db: { timeout: 12000, retry: false },
-          global: { fetch: (url, options) => fetch(url, { ...options, signal: options?.signal || AbortSignal.timeout(12000) }) },
-        });
-        let callbackError = authError ? { code: callbackErrorCode } : null;
-        if (authCode) {
-          const { error } = await connected.auth.exchangeCodeForSession(authCode);
-          callbackError = error;
-        }
+        const connected = await Auth.getClient();
         const { data, error } = await connected.auth.getSession();
+        if (error) throw error;
         client = connected;
         publisherStatus.textContent = '';
-        setSession(data.session);
-        renderPublisher();
         client.auth.onAuthStateChange((event, session) => {
-          if (event !== 'INITIAL_SESSION') setTimeout(() => setSession(session), 0);
+          if (event !== 'INITIAL_SESSION') setTimeout(() => setSession(session, event === 'TOKEN_REFRESHED'), 0);
         });
-        if (callbackError || error) publisherStatus.textContent = authFailure((callbackError || error).code,
-          'Нэвтэрч чадсангүй. Шинэ холбоосыг энэ хөтчөөр дахин нээнэ үү.');
+        await setSession(data.session);
       } catch {
         throw new Error('Нийтийн сантай холбогдож чадсангүй. Дахин оролдоно уу.');
       }
@@ -573,59 +532,48 @@
       }
     }
 
+    async function requestSurvey() {
+      requestedSurvey = true;
+      try {
+        await ensureConnection();
+        if (userId) await checkPermission();
+        openRequestedSurvey();
+        if (requestedSurvey) {
+          await showPublisher(true);
+          (userId ? signOut : $('publisher-email')).focus();
+        }
+      } catch {
+        await showPublisher(true);
+      }
+    }
+
     signIn.onsubmit = async (event) => {
       event.preventDefault();
       if (publisherBusy) return;
       publisherBusy = true;
       renderPublisher();
-      publisherStatus.textContent = 'Нэвтрэх холбоос хүсэж байна…';
+      publisherStatus.textContent = 'Нэвтэрч байна…';
       try {
         await ensureConnection();
-        const redirect = new URL(location.pathname, location.origin);
-        const { error } = await client.auth.signInWithOtp({
-          email: $('publisher-email').value.trim(),
-          options: { shouldCreateUser: false, emailRedirectTo: redirect.href },
-        });
-        if (error) throw error;
-        publisherStatus.textContent = 'Имэйлээ шалгаж, холбоосыг энэ хөтчөөр нээнэ үү.';
+        const session = await Auth.signIn(client, $('publisher-email').value, $('publisher-password').value);
+        await setSession(session, true);
       } catch (error) {
-        publisherStatus.textContent = authFailure(error.code,
-          'Нэвтрэх холбоос хүсэж чадсангүй. Имэйлээ шалгаад дахин оролдоно уу.');
+        publisherStatus.textContent = Auth.loginError(error);
       } finally {
-        publisherBusy = false;
-        renderPublisher();
-      }
-    };
-
-    confirmLink.onclick = async () => {
-      if (!linkToken || publisherBusy || userId) return;
-      publisherBusy = true;
-      renderPublisher();
-      publisherStatus.textContent = 'Нэвтрэлтийг баталгаажуулж байна…';
-      try {
-        await ensureConnection();
-        if (userId) return;
-        const { data, error } = await client.auth.verifyOtp({ token_hash: linkToken, type: 'email' });
-        linkToken = null;
-        if (error) throw error;
-        if (!data.session) throw new Error('Supabase returned no session');
-        setSession(data.session);
-      } catch (error) {
-        publisherStatus.textContent = authFailure(error.code,
-          'Нэвтэрч чадсангүй. Дахин оролдоно уу.');
-      } finally {
+        $('publisher-password').value = '';
         publisherBusy = false;
         renderPublisher();
       }
     };
 
     signOut.onclick = async () => {
+      requestedSurvey = false;
       publisherBusy = true;
       renderPublisher();
       try {
         const { error } = await client.auth.signOut({ scope: 'local' });
         if (error) throw error;
-        setSession(null);
+        await setSession(null);
       } catch {
         publisherStatus.textContent = 'Гарч чадсангүй. Дахин оролдоно уу.';
       } finally {
@@ -678,7 +626,12 @@
         loadList();
         areaLoad = loadAreas();
       } catch (error) {
-        if (error.code === '42501') access.can_publish = false;
+        if (error.code === '42501') {
+          access.can_publish = false;
+          closeDraft();
+          showPublisher(true);
+          publisherStatus.textContent = 'Үнэлгээ илгээх эрхгүй байна.';
+        }
         submissionStatus.textContent = error.code === '42501'
           ? 'Үнэлгээ илгээх эрхгүй байна.'
           : 'Үнэлгээг илгээж чадсангүй. Холболтоо шалгаад дахин оролдоно уу.';
@@ -762,18 +715,19 @@
     exportCancel.onclick = () => downloadRequest?.abort();
     publisherToggle.onclick = () => {
       const opening = publisherPanel.hidden;
-      if (opening && userId && !access.can_publish) checkPermission();
+      if (opening && userId) checkPermission();
       showPublisher(opening);
-      if (opening) (userId ? signOut : linkToken ? confirmLink : $('publisher-email')).focus();
+      if (opening) (userId ? signOut : $('publisher-email')).focus();
     };
     publisherPanel.addEventListener('keydown', (event) => {
       if (event.key !== 'Escape') return;
       showPublisher(false);
+      requestedSurvey = false;
       publisherToggle.focus();
     });
     surveySignIn.onclick = () => {
       showPublisher(true);
-      (linkToken ? confirmLink : $('publisher-email')).focus();
+      $('publisher-email').focus();
     };
     locationRetry.onclick = prepareSurvey;
     soumSelect.onchange = () => {
@@ -783,10 +737,10 @@
 
     renderFilters();
     renderPublisher();
-    if (authCode || authError || linkToken) showPublisher(true);
+    window.addEventListener('focus', () => { if (userId) checkPermission(); });
     reloadPublicData();
     return {
-      updateLocation, prepareSurvey, readCatalogue, openPublished, publicationTime,
+      updateLocation, requestSurvey, readCatalogue, openPublished, publicationTime,
       publicClient: async () => { await ensureConnection(); return client; },
       openArchive: () => {
         library.open = true;

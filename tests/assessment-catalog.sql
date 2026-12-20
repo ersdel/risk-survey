@@ -6,8 +6,8 @@ insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-000000000012', 'catalog-other@example.test'),
   ('00000000-0000-0000-0000-000000000013', 'catalog-admin@example.test');
 
-insert into risk_survey_private.publishers values ('00000000-0000-0000-0000-000000000011');
-insert into risk_survey_private.admins values ('00000000-0000-0000-0000-000000000013');
+insert into risk_survey_private.account_access (user_id, can_publish) values ('00000000-0000-0000-0000-000000000011', true);
+insert into risk_survey_private.account_access (user_id, is_admin) values ('00000000-0000-0000-0000-000000000013', true);
 
 insert into public.soums (id, aimag, name) values
   ('99001', 'Туршилтын аймаг', 'Туршилтын сум'),
@@ -39,12 +39,9 @@ begin
   if not exists (
     select a.id from public.assessments as a
     join public.soums as s on s.id = a.soum_id
-    join public.methodologies as m on m.id = a.methodology_id
-    join public.assessment_answers as answer on answer.assessment_id = a.id
-    where s.aimag = 'Баянхонгор' and s.name = 'Баянбулаг' and m.id = 'excel-v1'
-      and answer.rating = 3 and answer.hazard_id = 'wildfire'
-      and a.created_at_ulaanbaatar = timestamp '2026-12-04 01:00:00'
-      and answer.created_at_ulaanbaatar = a.created_at_ulaanbaatar
+    where s.aimag = 'Баянхонгор' and s.name = 'Баянбулаг' and a.methodology_id = 'excel-v1'
+      and (a.inputs #>> '{hazard,freq,wildfire}')::numeric = 3
+      and a.created_at at time zone 'Asia/Ulaanbaatar' = timestamp '2026-12-04 01:00:00'
   ) then
     raise exception 'Public location, answer or local timestamp was not available';
   end if;
@@ -68,12 +65,7 @@ begin
     raise exception 'Soum with no assessments appeared as a filter option';
   end if;
   begin
-    perform id, display_name from public.profiles;
-    raise exception 'Public could see publisher profiles';
-  exception when insufficient_privilege then null;
-  end;
-  begin
-    perform profile_id from public.assessments;
+    perform owner_id from public.assessments;
     raise exception 'Public could see the assessment publisher ID';
   exception when insufficient_privilege then null;
   end;
@@ -87,11 +79,12 @@ $$;
 
 set local role authenticated;
 set local "request.jwt.claim.sub" = '00000000-0000-0000-0000-000000000011';
+set local "request.jwt.claims" = '{"amr":[{"method":"password"}]}';
 do $$
 begin
-  perform public.set_assessment_display_name('  Public official  ');
-  if (public.get_assessment_access() ->> 'display_name') is distinct from 'Public official' then
-    raise exception 'Official could not read their own profile name';
+  if (public.get_assessment_access() ->> 'can_publish') is distinct from 'true'
+    or (public.get_assessment_access() ->> 'is_admin') is distinct from 'false' then
+    raise exception 'Official permissions were incorrect';
   end if;
   if not public.can_delete_assessment('00000000-0000-0000-0000-000000000014')
     or public.can_delete_assessment('00000000-0000-0000-0000-000000000015') then
@@ -99,29 +92,55 @@ begin
   end if;
   delete from public.assessments where id = '00000000-0000-0000-0000-000000000015';
   if found then raise exception 'Official deleted another user''s submission'; end if;
-  begin
-    delete from public.assessment_answers where assessment_id = '00000000-0000-0000-0000-000000000014';
-    raise exception 'Answers could be deleted outside of the assessment';
-  exception when insufficient_privilege then null;
-  end;
   delete from public.assessments where id = '00000000-0000-0000-0000-000000000014';
   if not found then raise exception 'Official could not delete their own submission'; end if;
-  if exists (
-    select assessment_id from public.assessment_answers where assessment_id = '00000000-0000-0000-0000-000000000014'
-  ) then
-    raise exception 'Deleting the assessment left behind its answers';
-  end if;
 end;
 $$;
 
 set local "request.jwt.claim.sub" = '00000000-0000-0000-0000-000000000013';
 do $$
 begin
+  if (public.get_assessment_access() ->> 'is_admin') is distinct from 'true'
+    or (public.get_assessment_access() ->> 'can_publish') is distinct from 'true' then
+    raise exception 'Admin was denied survey publishing permission';
+  end if;
+  if (select count(*) from public.admin_user_assessments('00000000-0000-0000-0000-000000000011')) <> 3
+    or exists (select 1 from public.admin_user_assessments('00000000-0000-0000-0000-000000000011')
+      where id = '00000000-0000-0000-0000-000000000015') then
+    raise exception 'Admin assessment list did not match the selected user';
+  end if;
+  insert into public.assessments (id, inputs) values ('00000000-0000-0000-0000-000000000019',
+    '{"hazard":{"freq":{"wildfire":1}},"exposure":{},"vulnerability":{},"capacity":{}}');
+  delete from public.assessments where id = '00000000-0000-0000-0000-000000000019';
+  if not found then raise exception 'Admin could not publish and delete own assessment'; end if;
   if not public.can_delete_assessment('00000000-0000-0000-0000-000000000015') then
     raise exception 'Admin was not recognized';
   end if;
   delete from public.assessments where id = '00000000-0000-0000-0000-000000000015';
   if not found then raise exception 'Admin could not delete another user''s submission'; end if;
+end;
+$$;
+
+reset role;
+do $$
+declare users jsonb;
+begin
+  users := public.manage_survey_accounts('00000000-0000-0000-0000-000000000013', '00000000-0000-0000-0000-000000000011', false);
+  if not users @> '[{"email":"catalog-owner@example.test","active":false,"assessment_count":3}]'::jsonb then
+    raise exception 'Admin account status change did not take effect';
+  end if;
+  if public.can_remove_survey_account('00000000-0000-0000-0000-000000000013', '00000000-0000-0000-0000-000000000011') then
+    raise exception 'Account removal allowed while assessments still exist';
+  end if;
+  delete from public.assessments where owner_id = '00000000-0000-0000-0000-000000000011';
+  if not public.can_remove_survey_account('00000000-0000-0000-0000-000000000013', '00000000-0000-0000-0000-000000000011') then
+    raise exception 'Account removal denied after its assessments were deleted';
+  end if;
+  begin
+    perform public.manage_survey_accounts('00000000-0000-0000-0000-000000000011');
+    raise exception 'Non-admin actor accessed account management';
+  exception when insufficient_privilege then null;
+  end;
 end;
 $$;
 

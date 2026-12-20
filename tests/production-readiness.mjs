@@ -96,9 +96,13 @@ assert.deepEqual(P.publishedMetadata([record, second]), {
 });
 
 // Check the deployment allowlist covers every relative runtime asset without including repository data.
-const html = await readFile(new URL('../index.html', import.meta.url), 'utf8');
-for (const [, asset] of html.matchAll(/<(?:script|link)\b[^>]+?(?:src|href)="([^"]+)"/g)) {
-  assert.ok(siteFiles.includes(asset), asset);
+for (const page of ['index.html', 'admin.html']) {
+  assert.ok(siteFiles.includes(page));
+  const html = await readFile(new URL('../' + page, import.meta.url), 'utf8');
+  for (const [, asset] of html.matchAll(/<(?:script|link)\b[^>]+?(?:src|href)="([^"]+)"/g)) {
+    assert.ok(siteFiles.includes(asset), asset);
+  }
+  assert.match(html, /type="password"/);
 }
 assert.ok(!siteFiles.some((name) => /(?:^|\/)(?:keys|tests|supabase|\.env)(?:\/|$)/.test(name)));
 const config = { window: {} };

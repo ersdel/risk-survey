@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="mn">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Админ — Гамшгийн эрсдэлийн ерөнхий судалгаа</title>
+  <link rel="stylesheet" href="src/style.css">
+</head>
+<body>
+  <header class="top">
+    <div class="wrap top-in">
+      <a class="brand" href="index.html">Гамшгийн эрсдэлийн ерөнхий судалгаа</a>
+      <button id="admin-sign-out" type="button" hidden>Гарах</button>
+    </div>
+  </header>
+  <main class="wrap admin-main">
+    <h1>Админ удирдлага</h1>
+    <section id="admin-login" class="panel account-panel" hidden>
+      <h2>Админ нэвтрэх</h2>
+      <form id="admin-sign-in" class="meta">
+        <label>Имэйл хаяг <input id="admin-email" type="email" autocomplete="username" required></label>
+        <label>Нууц үг <input id="admin-password" type="password" autocomplete="current-password" required></label>
+        <button class="primary" type="submit">Нэвтрэх</button>
+      </form>
+    </section>
+    <p id="admin-status" role="status" class="muted">Холбогдож байна…</p>
+    <div id="admin-content" hidden>
+      <section class="panel">
+        <h2>Шинэ хэрэглэгч нэмэх</h2>
+        <p class="muted">Нууц үг 12-оос доошгүй тэмдэгттэй байна. Хэрэглэгч энэ нууц үгээр судалгаа бөглөж, илгээнэ.</p>
+        <form id="admin-create" class="meta">
+          <label>Имэйл хаяг <input id="new-account-email" type="email" autocomplete="off" maxlength="254" required></label>
+          <label>Нууц үг <input id="new-account-password" type="password" autocomplete="new-password" minlength="12" required></label>
+          <label>Нууц үгээ давтах <input id="new-account-repeat" type="password" autocomplete="new-password" minlength="12" required></label>
+          <button class="primary" type="submit">Бүртгэл үүсгэх</button>
+        </form>
+      </section>
+      <section class="panel">
+        <div class="admin-section-heading">
+          <h2>Судалгааны хэрэглэгчид</h2>
+          <button id="admin-refresh" type="button">Шинэчлэх</button>
+        </div>
+        <div class="table-scroll" role="region" aria-label="Хэрэглэгчдийн жагсаалт" tabindex="0">
+          <table>
+            <thead><tr><th scope="col">Имэйл хаяг</th><th scope="col">Төлөв</th><th scope="col">Үнэлгээ</th><th scope="col">Үйлдэл</th></tr></thead>
+            <tbody id="admin-users"></tbody>
+          </table>
+        </div>
+        <p id="admin-empty" class="muted" hidden>Хэрэглэгч бүртгэгдээгүй байна.</p>
+      </section>
+      <section id="admin-assessments" class="panel" hidden>
+        <div class="admin-section-heading">
+          <h2 id="admin-assessments-title">Хэрэглэгчийн үнэлгээ</h2>
+          <button id="admin-close-assessments" type="button">Хаах</button>
+        </div>
+        <div class="table-scroll" role="region" aria-label="Хэрэглэгчийн үнэлгээ" tabindex="0">
+          <table>
+            <thead><tr><th scope="col">Нутаг дэвсгэр</th><th scope="col">Он</th><th scope="col">Илгээсэн огноо</th><th scope="col">Үйлдэл</th></tr></thead>
+            <tbody id="admin-assessment-list"></tbody>
+          </table>
+        </div>
+        <p id="admin-assessments-empty" class="muted" hidden>Илгээсэн үнэлгээ байхгүй.</p>
+        <div class="actions admin-pagination">
+          <button id="admin-assessments-prev" type="button" hidden>Өмнөх</button>
+          <button id="admin-assessments-next" type="button" hidden>Дараах</button>
+        </div>
+      </section>
+    </div>
+    <a href="index.html">Үндсэн сайт руу буцах</a>
+  </main>
+  <script src="src/supabase-config.js"></script>
+  <script src="src/auth.js"></script>
+  <script src="src/admin.js"></script>
+</body>
+</html>

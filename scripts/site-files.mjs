@@ -1,9 +1,12 @@
 export const siteFiles = [
   'index.html',
+  'admin.html',
   'sw.js',
   'src/style.css',
   'src/risk-core.js',
   'src/supabase-config.js',
+  'src/auth.js',
+  'src/admin.js',
   'src/assessments.js',
   'src/app.js',
   'src/dashboard-metrics.js',

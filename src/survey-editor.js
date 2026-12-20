@@ -17,6 +17,7 @@
     let state = { area: '', year: '', inputs: C.emptyInputs() };
     let step = 'info', layout = 'guided', hazard = C.HAZARDS[0].id;
     let validation, saveMessage;
+    let draftKey, draftGeneration = 0, syncDraftFields = () => {};
     const view = $('view');
     const saveStatus = $('draft-save-status');
     const printReport = () => {
@@ -34,12 +35,23 @@
 
     function load() {
       try {
-        const stored = JSON.parse(localStorage.getItem(KEY) || 'null');
+        if (!draftKey) return showSaveStatus('empty', 'Ноорог хадгалахын тулд нэвтэрнэ үү.');
+        let stored = JSON.parse(localStorage.getItem(draftKey) || 'null');
+        let claimedLegacy = false;
+        if (stored === null) {
+          const legacy = JSON.parse(localStorage.getItem(KEY) || 'null');
+          if (legacy?.inputs && typeof legacy.inputs === 'object' && !Array.isArray(legacy.inputs)
+            && confirm('Энэ хөтөч дээр өмнөх бүртгэлгүй ноорог байна. Энэ ноорог таны судалгаа мөн бол өөрийн бүртгэлд сэргээх үү?')) {
+            stored = legacy;
+            claimedLegacy = true;
+          }
+        }
         if (stored === null) {
           showSaveStatus('empty', 'Энэ хөтөч дээр хадгалсан ноорог алга.');
         } else if (stored.inputs && typeof stored.inputs === 'object' && !Array.isArray(stored.inputs)) {
           state = Object.assign(state, stored, { inputs: Object.assign(C.emptyInputs(), stored.inputs) });
           showSaveStatus('saved', 'Энэ хөтөч дээр хадгалсан нооргийг сэргээв.');
+          if (claimedLegacy && save()) localStorage.removeItem(KEY);
         } else showSaveStatus('error', 'Хөтөч дээрх нооргийг уншиж чадсангүй.');
       } catch {
         showSaveStatus('error', 'Хөтөч дээрх нооргийг уншиж чадсангүй.');
@@ -47,11 +59,14 @@
     }
 
     function save() {
+      if (!draftKey) return false;
       try {
-        localStorage.setItem(KEY, JSON.stringify(state));
+        localStorage.setItem(draftKey, JSON.stringify(state));
         showSaveStatus('saved', 'Ноорог энэ хөтөч дээр хадгалагдсан.');
+        return true;
       } catch {
         showSaveStatus('error', 'Нооргийг хөтөч дээр хадгалж чадсангүй. «JSON хадгалах» товчоор файл болгон хадгална уу.');
+        return false;
       }
     }
 
@@ -483,6 +498,7 @@
         $('year').value = state.year || '';
         updateLocation();
       }
+      syncDraftFields = syncFields;
       syncFields();
       $('year').oninput = (event) => {
         state.year = event.target.value;
@@ -493,10 +509,12 @@
       $('btn-import').onclick = () => $('file').click();
       $('file').onchange = async (event) => {
         const file = event.target.files[0];
-        if (!file) return;
+        if (!file || !draftKey) return;
+        const generation = draftGeneration;
         const status = $('draft-file-status');
         try {
           const imported = JSON.parse(await file.text());
+          if (generation !== draftGeneration) return;
           if (!imported?.inputs || typeof imported.inputs !== 'object' || Array.isArray(imported.inputs)) throw new Error('Invalid draft');
           state = { area: imported.area || '', year: imported.year || '',
             thresholds: Array.isArray(imported.thresholds) && imported.thresholds.length === 2 ? imported.thresholds : undefined,
@@ -509,6 +527,7 @@
           status.textContent = 'JSON файлаас нооргийг нээлээ.';
           status.classList.remove('survey-error');
         } catch {
+          if (generation !== draftGeneration) return;
           status.classList.add('survey-error');
           status.textContent = 'Файлыг уншиж чадсангүй. Энэ программаас хадгалсан JSON файл эсэхийг шалгана уу.';
         } finally {
@@ -536,9 +555,27 @@
       updateProgress();
     }
 
+    function setDraftAccount(userId) {
+      const next = userId ? KEY + ':' + userId : undefined;
+      if (next === draftKey) return;
+      draftKey = next;
+      draftGeneration++;
+      state = { area: '', year: '', inputs: C.emptyInputs() };
+      step = 'info';
+      layout = 'guided';
+      hazard = C.HAZARDS[0].id;
+      validation = undefined;
+      $('draft-file-status').textContent = '';
+      $('draft-file-status').classList.remove('survey-error');
+      $('file').value = '';
+      load();
+      syncDraftFields();
+      render();
+    }
+
     load();
     render();
-    return { getDraft: () => state, setDraftLocation, wire, showValidation, clearValidation };
+    return { getDraft: () => state, setDraftLocation, setDraftAccount, wire, showValidation, clearValidation };
   }
 
   window.SurveyEditor = { init };

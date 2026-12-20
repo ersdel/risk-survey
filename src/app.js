@@ -213,6 +213,8 @@
   const library = window.AssessmentLibrary.init({
     ...survey,
     showDashboard: () => showPage('dashboard'),
+    showSurvey: () => showPage('survey'),
+    onSurveyAccessLost: () => { if (!$('#survey-page').hidden) showPage('dashboard'); },
     onPublicChange: () => geography?.invalidate(),
     h, icon, tableRegion, download, reportView,
     publicReport,
@@ -223,6 +225,8 @@
   $('#home-link').onclick = $('#show-dashboard').onclick = () => showPage('dashboard');
   $('#show-areas').onclick = () => { showPage('geography', 'areas'); geography.activate(); };
   $('#show-data').onclick = () => { library.openArchive(); showPage('dashboard', 'data'); };
-  $('#show-survey').onclick = () => { showPage('survey'); library.prepareSurvey(); };
+  $('#show-survey').onclick = () => library.requestSurvey();
   $('#data-method').onclick = $('#show-method').onclick = () => showPage('method');
+  const assessmentId = new URLSearchParams(location.search).get('assessment');
+  if (/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(assessmentId || '')) library.openPublished(assessmentId);
 })();
