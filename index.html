@@ -3,15 +3,14 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Гамшгийн эрсдэлийн ерөнхий судалгаа</title>
-  <meta name="description" content="Гамшгийн эрсдэлийн нийтлэгдсэн үнэлгээг нутаг дэвсгэрээр харах, судалгаа бөглөх, арга зүйтэй танилцах.">
+  <title>Гамшгийн эрсдэлийн ерөнхий үнэлгээ</title>
+  <meta name="description" content="Гамшгийн эрсдэлийн нийтлэгдсэн үнэлгээг харах, үнэлгээ хийлгэх, арга зүйтэй танилцах.">
   <link rel="stylesheet" href="src/style.css">
 </head>
 <body>
   <svg xmlns="http://www.w3.org/2000/svg" class="icon-library" aria-hidden="true">
     <symbol id="icon-shield" viewBox="0 0 24 24"><path d="M12 22s7.5-3.4 7.5-10.4V5.5L12 2.5l-7.5 3v6.1C4.5 18.6 12 22 12 22Z"/><path d="M8.5 12h2l1-2.5 1.5 5 1.2-2.5h1.3"/></symbol>
     <symbol id="icon-grid" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="6.5" height="6.5" rx="1"/><rect x="14" y="3.5" width="6.5" height="6.5" rx="1"/><rect x="3.5" y="14" width="6.5" height="6.5" rx="1"/><rect x="14" y="14" width="6.5" height="6.5" rx="1"/></symbol>
-    <symbol id="icon-pin" viewBox="0 0 24 24"><path d="M19 10c0 5-7 10.5-7 10.5S5 15 5 10a7 7 0 1 1 14 0Z"/><circle cx="12" cy="10" r="2.3"/></symbol>
     <symbol id="icon-archive" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="4.5" rx="1"/><path d="M5 8.5V20h14V8.5M10 13h4"/></symbol>
     <symbol id="icon-book" viewBox="0 0 24 24"><path d="M12 5.5c-2.5-2-6.5-2-9-1v14c2.5-1 6.5-1 9 1 2.5-2 6.5-2 9-1v-14c-2.5-1-6.5-1-9 1v14"/></symbol>
     <symbol id="icon-edit" viewBox="0 0 24 24"><path d="M13 5H5v15h15v-8M10 14l.7-3.2 7.1-7.1 2.5 2.5-7.1 7.1Z"/></symbol>
@@ -38,14 +37,14 @@
     <div class="wrap top-in">
       <button type="button" id="home-link" class="brand">
         <span class="brand-icon"><svg class="icon" aria-hidden="true"><use href="#icon-shield"/></svg></span>
-        <span>Гамшгийн эрсдэлийн<br>ерөнхий судалгаа</span>
+        <span>Гамшгийн эрсдэлийн<br>ерөнхий үнэлгээ</span>
       </button>
       <div class="account-actions">
         <button id="publisher-toggle" type="button" aria-expanded="false" aria-controls="publisher-panel">
           <svg class="icon" aria-hidden="true"><use href="#icon-user"/></svg><span>Нэвтрэх</span>
         </button>
         <button id="show-survey" type="button" class="primary">
-          <svg class="icon" aria-hidden="true"><use href="#icon-edit"/></svg>Судалгаа бөглөх
+          <svg class="icon" aria-hidden="true"><use href="#icon-edit"/></svg>Үнэлгээ хийлгэх
         </button>
       </div>
     </div>
@@ -68,9 +67,6 @@
         <button id="show-dashboard" type="button" aria-current="page">
           <svg class="icon" aria-hidden="true"><use href="#icon-grid"/></svg>Ерөнхий тойм
         </button>
-        <button id="show-areas" type="button">
-          <svg class="icon" aria-hidden="true"><use href="#icon-pin"/></svg>Нутаг дэвсгэр
-        </button>
         <button id="show-data" type="button">
           <svg class="icon" aria-hidden="true"><use href="#icon-archive"/></svg>Нээлттэй өгөгдөл
         </button>
@@ -85,7 +81,7 @@
     <section id="dashboard-page" aria-labelledby="dashboard-title">
       <header class="overview">
         <div class="overview-content">
-          <h1 id="dashboard-title" tabindex="-1">Гамшгийн эрсдэлийн үнэлгээ</h1>
+          <h1 id="dashboard-title" tabindex="-1">Гамшгийн эрсдэлийн ерөнхий үнэлгээ</h1>
           <p>Нийтлэгдсэн үнэлгээг нутаг дэвсгэрээр шүүж, аюул тус бүрийн эрсдэлийн индексийг харьцуулна уу.</p>
           <p class="overview-note">Энэ сайт нь үнэлгээнд үндэслэсэн эрсдэлийн индексийг харуулна. Шууд сэрэмжлүүлэг, гамшгийн таамаг гаргахгүй.</p>
         </div>
@@ -160,41 +156,10 @@
       </details>
     </section>
 
-    <section id="geography-page" aria-labelledby="geography-title" hidden>
-      <header class="page-intro">
-        <div>
-          <h1 id="geography-title" tabindex="-1">Нутаг дэвсгэр</h1>
-          <p class="muted">Аймаг, нийслэл, сум, дүүргийн нийтлэгдсэн үнэлгээг судалгааны оноор шүүж, аюул тус бүрээр харьцуулна уу.</p>
-        </div>
-        <button id="geo-refresh" type="button">Өгөгдлийг шинэчлэх</button>
-      </header>
-      <section class="panel geo-filters" aria-labelledby="geo-filter-title">
-        <h2 id="geo-filter-title">Харьцуулах хүрээ</h2>
-        <div class="meta">
-          <label>Газар зүйн түвшин
-            <select id="geo-level"><option value="aimag">Аймаг, нийслэл</option><option value="soum">Сум, дүүрэг</option></select>
-          </label>
-          <label>Аймаг, нийслэл <select id="geo-aimag"><option value="">Бүгд</option></select></label>
-          <label>Сум, дүүрэг <select id="geo-soum"><option value="">Бүгд</option></select></label>
-          <label>Судалгааны он <select id="geo-period"><option value="">Бүх он</option></select></label>
-          <label>Харуулах дүн
-            <select id="geo-mode"><option value="average">Дундаж үнэлгээ</option><option value="latest">Сүүлийн үнэлгээ</option></select>
-          </label>
-        </div>
-      </section>
-      <p id="geo-status" class="panel geo-status" role="status" hidden></p>
-      <div id="geo-coverage"></div>
-      <div class="geo-workspace">
-        <section id="geo-comparison" class="panel" aria-labelledby="geo-comparison-title"></section>
-        <section id="geo-directory" class="panel" aria-labelledby="geo-directory-title"></section>
-      </div>
-      <section id="geo-profile" aria-labelledby="geo-profile-title" hidden></section>
-    </section>
-
     <section id="survey-page" aria-labelledby="survey-title" hidden>
       <header class="survey-heading">
         <div>
-          <h1 id="survey-title" tabindex="-1">Судалгаа бөглөх</h1>
+          <h1 id="survey-title" tabindex="-1">Үнэлгээ хийлгэх</h1>
           <p class="muted">Үнэлгээний хэсгүүдийг бөглөж, нийтэд илгээхийн өмнө дүнгээ хянана уу.</p>
           <p id="draft-save-status" class="draft-status" role="status"></p>
         </div>
@@ -213,6 +178,7 @@
             <section id="survey-info" class="panel survey-controls" aria-labelledby="survey-area-title">
               <h2 id="survey-area-title" tabindex="-1">Ерөнхий мэдээлэл</h2>
               <div class="meta">
+                <label>Аймаг, нийслэл <select id="assessment-aimag" aria-describedby="survey-location-status" disabled><option value="">Аймаг, нийслэл сонгох</option></select></label>
                 <label>Сум, дүүрэг <select id="assessment-soum" aria-describedby="survey-location-status" disabled><option value="">Сум, дүүрэг сонгох</option></select></label>
                 <div class="survey-year-field">
                   <label for="year">Судалгааны он</label>
@@ -266,10 +232,8 @@
 
   <script src="src/risk-core.js"></script>
   <script src="src/dashboard-metrics.js"></script>
-  <script src="src/geography-data.js"></script>
   <script src="src/public-data.js"></script>
   <script src="src/public-dashboard.js"></script>
-  <script src="src/geography.js"></script>
   <script src="src/supabase-config.js"></script>
   <script src="src/auth.js"></script>
   <script src="src/assessments.js"></script>

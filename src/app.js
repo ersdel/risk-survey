@@ -1,4 +1,4 @@
-/* Гамшгийн эрсдэлийн судалгаа — интерфейс */
+/* Гамшгийн эрсдэлийн ерөнхий үнэлгээ — интерфейс */
 (function () {
   'use strict';
   const C = window.RiskCore;
@@ -18,14 +18,14 @@
 
   // ---------- табууд ----------
   function showPage(page, section = page) {
-    for (const name of ['dashboard', 'geography', 'survey', 'method']) $(`#${name}-page`).hidden = name !== page;
-    for (const name of ['dashboard', 'areas', 'data', 'survey', 'method']) {
+    for (const name of ['dashboard', 'survey', 'method']) $(`#${name}-page`).hidden = name !== page;
+    for (const name of ['dashboard', 'data', 'survey', 'method']) {
       const button = $(`#show-${name}`);
       if (name === section) button.setAttribute('aria-current', 'page');
       else button.removeAttribute('aria-current');
     }
     const target = {
-      dashboard: '#dashboard-title', areas: '#geography-title', data: '#open-data-title',
+      dashboard: '#dashboard-title', data: '#open-data-title',
       survey: '#survey-title', method: '#method-title',
     }[section];
     $(target).focus({ preventScroll: true });
@@ -209,21 +209,16 @@
   $('#method-page').replaceChildren(...methodView());
   const publicReport = window.PublicDashboard.create({ h, fmt, icon, badge, tableRegion, download, levelNames: LEVEL });
   const survey = window.SurveyEditor.init({ h, fmt, icon, tableRegion, download, reportView, levelNames: LEVEL });
-  let geography;
   const library = window.AssessmentLibrary.init({
     ...survey,
     showDashboard: () => showPage('dashboard'),
     showSurvey: () => showPage('survey'),
     onSurveyAccessLost: () => { if (!$('#survey-page').hidden) showPage('dashboard'); },
-    onPublicChange: () => geography?.invalidate(),
     h, icon, tableRegion, download, reportView,
     publicReport,
   });
-  geography = window.Geography.init({ h, svg, fmt, icon, badge, tableRegion, publicReport,
-    levelNames: LEVEL, ...library });
   survey.wire(library.updateLocation);
   $('#home-link').onclick = $('#show-dashboard').onclick = () => showPage('dashboard');
-  $('#show-areas').onclick = () => { showPage('geography', 'areas'); geography.activate(); };
   $('#show-data').onclick = () => { library.openArchive(); showPage('dashboard', 'data'); };
   $('#show-survey').onclick = () => library.requestSurvey();
   $('#data-method').onclick = $('#show-method').onclick = () => showPage('method');

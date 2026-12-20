@@ -1,15 +1,16 @@
 ﻿/* Read and export only fields already public in Supabase. */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) {
-    module.exports = factory(require('./risk-core.js'), require('./dashboard-metrics.js'), require('./geography-data.js'));
-  } else root.PublicData = factory(root.RiskCore, root.DashboardMetrics, root.GeographyData);
-})(globalThis, function (C, M, G) {
+    module.exports = factory(require('./risk-core.js'), require('./dashboard-metrics.js'));
+  } else root.PublicData = factory(root.RiskCore, root.DashboardMetrics);
+})(globalThis, function (C, M) {
   'use strict';
 
   const FIELDS = 'id,created_at,area,year,soum_id,aimag,soum_name';
   const LEVELS = { low: 'Бага', mid: 'Дунд', high: 'Их' };
   const CSV_TYPE = 'text/csv;charset=utf-8';
   const METHOD_BATCH_SIZE = 75;
+  const supported = (row) => row.methodology_id === 'excel-v1';
   const dateFormat = new Intl.DateTimeFormat('mn-MN', {
     year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit',
     hourCycle: 'h23', numberingSystem: 'latn', timeZone: 'Asia/Ulaanbaatar',
@@ -23,7 +24,13 @@
 
   function methodLabel(id) {
     if (!id) return 'Тодорхойгүй';
-    return G.supported({ methodology_id: id }) ? 'Excel (excel-v1)' : id;
+    return supported({ methodology_id: id }) ? 'Excel (excel-v1)' : id;
+  }
+
+  function recent(a, b) {
+    // PostgREST emits UTC timestamps. The string comparison preserves sub-millisecond precision.
+    return Date.parse(b.created_at) - Date.parse(a.created_at)
+      || b.created_at.localeCompare(a.created_at) || b.id.localeCompare(a.id);
   }
 
   async function readMethods(client, ids, signal) {
@@ -68,7 +75,7 @@
       years: [...new Set(rows.map((row) => row.year).filter(Number.isInteger))].sort((a, b) => a - b),
       undated: rows.filter((row) => row.year == null).length,
       methods: [...new Set(rows.map((row) => row.methodology_id ?? null))].sort(),
-      latest: rows.reduce((latest, row) => !latest || G.recent(row, latest) < 0 ? row : latest, null)?.created_at,
+      latest: rows.reduce((latest, row) => !latest || recent(row, latest) < 0 ? row : latest, null)?.created_at,
     };
   }
 
@@ -138,7 +145,7 @@
     const lines = [[...header, ...RESULT_HEADER]];
     for (const row of records) {
       const src = snapshot(row);
-      const valid = G.supported(row);
+      const valid = supported(row);
       const thresholds = src.thresholds ?? (valid ? C.defaultThresholds() : []);
       const progress = valid ? C.progress(src.inputs) : {};
       const fields = [src.id, src.area, src.aimag, src.soumId, src.soumName, src.year, src.publishedAt,
@@ -157,6 +164,6 @@
     return csv(lines);
   }
 
-  return { CSV_TYPE, RESULT_HEADER, publicationTime, methodLabel, publishedMetadata, readMethods, readRecords,
+  return { CSV_TYPE, RESULT_HEADER, publicationTime, methodLabel, supported, publishedMetadata, readMethods, readRecords,
     publicInputs, snapshot, csv, resultRows, assessmentsCsv };
 });

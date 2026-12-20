@@ -108,7 +108,7 @@
           const remaining = section.total - section.filled;
           detail.textContent = countLabel(section) + (remaining ? ' · ' + remaining + ' дутуу' : ' · Бүрэн');
         } else if (id === 'info') {
-          detail.textContent = state.area ? state.area : 'Нутаг дэвсгэр, судалгааны он';
+          detail.textContent = state.area ? state.area : 'Байршил, судалгааны он';
         }
       }
     }
@@ -118,9 +118,10 @@
       target.scrollIntoView({ block: 'start' });
     }
 
-    function selectStep(next, moveFocus = true) {
+    function selectStep(next, moveFocus = true, targetHazard = C.HAZARDS[0].id) {
       if (step !== next) {
         step = next;
+        hazard = targetHazard;
         render();
       }
       if (moveFocus) focus(next === 'info' ? $('survey-area-title') : $('survey-step-title'));
@@ -170,7 +171,7 @@
       const options = RATINGS.map((value) => {
         const label = sheet.scaleNames[value];
         const criterion = indicator.levels[value];
-        return h('label', { class: 'answer-option' },
+        return h('label', { class: 'answer-option', 'data-rating': value },
           h('input', {
             type: 'radio', name: key, value, checked: current === value,
             onchange: () => {
@@ -219,11 +220,12 @@
           C.HAZARDS.map((hz) => {
             const current = C.getRating(state.inputs, sid, ind.id, hz.id);
             return h('td', { class: 'pick' }, h('select', {
-              'aria-label': ind.name + ' — ' + hz.name, class: current ? 's' + current : '',
+              'aria-label': ind.name + ' — ' + hz.name, 'data-rating': current || null,
               onchange: (event) => {
                 const value = Number(event.target.value);
                 rating(sid, ind.id, hz.id, value);
-                event.target.className = value ? 's' + value : '';
+                if (value) event.target.dataset.rating = value;
+                else delete event.target.dataset.rating;
                 updateTotals();
               },
             }, h('option', { value: 0 }, 'Бөглөөгүй'),
@@ -293,7 +295,7 @@
         body.replaceChildren(layout === 'guided' ? guidedView(sid) : matrixView(sid));
       }
       showLayout();
-      return h('section', { class: 'panel survey-sheet' },
+      return h('section', { class: 'panel survey-sheet', 'data-sheet': sid },
         h('div', { class: 'sheet-intro' },
           h('div', {}, h('h2', { id: 'survey-step-title', tabindex: '-1' }, sheet.title),
             h('p', { class: 'muted' }, sheet.appendix)),
@@ -314,8 +316,7 @@
 
     function goToQuestion(sid, hz, indicator) {
       layout = 'guided';
-      hazard = hz.id;
-      selectStep(sid, false);
+      selectStep(sid, false, hz.id);
       focus($('question-' + sid + '-' + indicator.id + '-' + hz.id));
     }
 
@@ -367,7 +368,7 @@
         h('section', { class: 'panel survey-review' },
           h('h2', { id: 'survey-step-title', tabindex: '-1' }, 'Үр дүнг хянах'),
           h('dl', { class: 'review-facts' },
-            h('div', {}, h('dt', {}, 'Сум, дүүрэг'), h('dd', {}, state.area || 'Сонгоогүй')),
+            h('div', {}, h('dt', {}, 'Байршил'), h('dd', {}, state.area || 'Сонгоогүй')),
             h('div', {}, h('dt', {}, 'Судалгааны он'), h('dd', {}, state.year || 'Оруулаагүй')),
             h('div', {}, h('dt', {}, 'Бөглөлт'), h('dd', {}, countLabel(progress) + ' · ' + completion(progress))),
           ),
@@ -458,19 +459,21 @@
       submit.hidden = !validation;
       submit.textContent = message;
       fix.hidden = !validation;
+      const locationField = $('assessment-aimag').value ? 'assessment-soum' : 'assessment-aimag';
       for (const [id, field, hint] of [
+        ['assessment-aimag', 'location', 'survey-location-status'],
         ['assessment-soum', 'location', 'survey-location-status'],
         ['year', 'year', 'survey-year-hint'],
       ]) {
         const input = $(id);
-        const invalid = field === validation?.field;
+        const invalid = field === validation?.field && (field !== 'location' || id === locationField);
         input.setAttribute('aria-describedby', hint + (invalid ? ' survey-info-error' : ''));
         if (invalid) input.setAttribute('aria-invalid', 'true');
         else input.removeAttribute('aria-invalid');
       }
       if (!validation) return;
       const field = validation.field;
-      const labels = { location: 'Сум, дүүрэг сонгох', year: 'Судалгааны он засах',
+      const labels = { location: 'Байршил сонгох', year: 'Судалгааны он засах',
         thresholds: 'Эрсдэлийн босго шалгах', answers: 'Эхний үзүүлэлт рүү очих' };
       if (!labels[field]) {
         fix.hidden = true;
@@ -480,7 +483,7 @@
       fix.onclick = () => {
         if (field === 'location' || field === 'year') {
           selectStep('info', false);
-          focus($(field === 'location' ? 'assessment-soum' : 'year'));
+          focus($(field === 'location' ? locationField : 'year'));
         } else if (field === 'thresholds') {
           $('review-thresholds').open = true;
           focus($('draft-threshold-0'));

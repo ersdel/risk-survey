@@ -74,6 +74,8 @@ const record = {
   profile_id: 'restricted', email: 'restricted', access_token: 'restricted',
 };
 const publicRecord = P.snapshot(record);
+assert.equal(P.supported(record), true);
+assert.equal(P.supported({ ...record, methodology_id: 'different' }), false);
 assert.deepEqual(Object.keys(publicRecord).sort(), [
   'aimag', 'area', 'id', 'inputs', 'methodologyId', 'publishedAt', 'soumId', 'soumName', 'thresholds', 'year',
 ]);
@@ -103,7 +105,14 @@ for (const page of ['index.html', 'admin.html']) {
     assert.ok(siteFiles.includes(asset), asset);
   }
   assert.match(html, /type="password"/);
+  assert.match(html, /<title>[^<]*Гамшгийн эрсдэлийн ерөнхий үнэлгээ<\/title>/u);
+  if (page === 'index.html') {
+    assert.match(html, /Үнэлгээ хийлгэх/u);
+    assert.doesNotMatch(html, /id="(?:show-areas|geography-page)"/);
+    assert.ok(html.indexOf('id="assessment-aimag"') < html.indexOf('id="assessment-soum"'));
+  }
 }
+assert.ok(!siteFiles.some((name) => name.includes('geography')));
 assert.ok(!siteFiles.some((name) => /(?:^|\/)(?:keys|tests|supabase|\.env)(?:\/|$)/.test(name)));
 const config = { window: {} };
 runInNewContext(await readFile(new URL('../src/supabase-config.js', import.meta.url), 'utf8'), config);
