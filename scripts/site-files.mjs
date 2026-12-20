@@ -12,7 +12,5 @@ export const siteFiles = [
   'src/dashboard-metrics.js',
   'src/public-data.js',
   'src/public-dashboard.js',
-  'src/geography-data.js',
-  'src/geography.js',
   'src/survey-editor.js',
 ];

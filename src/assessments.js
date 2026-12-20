@@ -19,7 +19,7 @@
   }
 
   function submission(draft, soum) {
-    if (!soum) throw invalidSubmission('location', 'Илгээхийн өмнө сум, дүүргээ сонгоно уу.');
+    if (!soum) throw invalidSubmission('location', 'Илгээхийн өмнө аймаг, нийслэл болон сум, дүүргээ сонгоно уу.');
     const year = draft.year ? Number(draft.year) : null;
     const thresholds = draft.thresholds ?? null;
     if (year !== null && (!Number.isInteger(year) || year < 2000 || year > 2100)) {
@@ -65,7 +65,7 @@
   }
 
   function init({ getDraft, setDraftLocation, setDraftAccount, showValidation, clearValidation, showDashboard, showSurvey, onSurveyAccessLost,
-    onPublicChange, h, icon, tableRegion, download, reportView, publicReport }) {
+    h, icon, tableRegion, download, reportView, publicReport }) {
     const dashboardStatus = $('dashboard-status');
     const retry = $('dashboard-retry');
     const filterStatus = $('filter-status');
@@ -93,12 +93,13 @@
     const signIn = $('publisher-sign-in');
     const signOut = $('publisher-sign-out');
     const publish = $('assessment-publish');
+    const surveyAimag = $('assessment-aimag');
     const soumSelect = $('assessment-soum');
     const submissionStatus = $('submission-status');
     const locationStatus = $('survey-location-status');
     const locationRetry = $('survey-location-retry');
     const surveySignIn = $('survey-sign-in');
-    let client, connection, catalogRequest, catalogueSource;
+    let client, connection, catalogRequest;
     let userId = null, access = {}, publisherBusy = false, permissionRequest = 0, pendingSubmission;
     let requestedSurvey = false, permissionCheck, draftOwner = null;
     let soums = [], areas = [], aimag = '', soum = '', latest = false;
@@ -212,11 +213,11 @@
           h('th', { scope: 'row' }, indicator.name),
           C.HAZARDS.map((hazard) => {
             const rating = C.getRating(inputs, sid, indicator.id, hazard.id);
-            return h('td', { class: rating ? 's' + rating : '' }, rating || '—');
+            return h('td', { 'data-rating': rating || null }, rating || '—');
           })));
         section.append(
           h('p', { class: 'scroll-hint muted' }, 'Бусад аюулын баганыг харахын тулд хүснэгтийг хажуу тийш гүйлгэнэ үү.'),
-          tableRegion(sheet.title, h('table', {}, header, h('tbody', {}, answers))),
+          tableRegion(sheet.title, h('table', { 'data-sheet': sid }, header, h('tbody', {}, answers))),
         );
       });
       return section;
@@ -241,7 +242,7 @@
       const heading = title(row);
       const note = (latest ? 'Сүүлийн үнэлгээ' : 'Нийтлэгдсэн үнэлгээ') + ' · '
         + publicationTime(row.created_at) + ' (Улаанбаатарын цаг)';
-      const report = window.GeographyData.supported(row) ? publicReport(C.compute(draft.inputs), {
+      const report = P.supported(row) ? publicReport(C.compute(draft.inputs), {
         title: heading, note, thresholds: draft.thresholds, count: 1,
         areaCount: window.DashboardMetrics.countAreas([row]), metadata: P.publishedMetadata([row]),
         inputs: draft.inputs, single: true, actions: buttons, status: message,
@@ -357,7 +358,6 @@
           return;
         }
         if (selectedId === row.id) selectedId = selectedRow = undefined;
-        onPublicChange();
         reloadPublicData();
         loadList();
       } catch {
@@ -367,11 +367,21 @@
       }
     }
 
+    function renderSurveySoums(selected = '') {
+      const available = soums.filter((entry) => entry.aimag === surveyAimag.value);
+      soumSelect.replaceChildren(h('option', { value: '' }, 'Сум, дүүрэг сонгох'),
+        ...available.map((entry) => h('option', { value: entry.id }, entry.name)));
+      soumSelect.value = selected;
+      soumSelect.disabled = publisherBusy || !available.length;
+    }
+
     function updateLocation() {
       const draft = getDraft();
       const match = soums.find((entry) => entry.id === draft.soumId)
         || soums.find((entry) => normalizeArea(locationName(entry)) === normalizeArea(draft.area));
-      soumSelect.value = match?.id ?? '';
+      const province = match?.aimag || soums.find((entry) => normalizeArea(entry.aimag) === normalizeArea(draft.area))?.aimag;
+      surveyAimag.value = province ?? '';
+      renderSurveySoums(match?.id);
     }
 
     function renderPublisher() {
@@ -383,7 +393,8 @@
       signOut.disabled = publisherBusy;
       publish.hidden = !access.can_publish;
       publish.disabled = publisherBusy || !soums.length;
-      soumSelect.disabled = publisherBusy || !soums.length;
+      surveyAimag.disabled = publisherBusy || !soums.length;
+      soumSelect.disabled = publisherBusy || !surveyAimag.value || soumSelect.options.length < 2;
     }
 
     function closeDraft() {
@@ -451,44 +462,32 @@
       return Promise.resolve();
     }
 
-    function readCatalogue(refresh = false) {
-      if (refresh) catalogueSource = undefined;
-      if (!catalogueSource) {
-        const request = (async () => {
-          await ensureConnection();
-          const { data, count, error } = await client.from('soums').select('id,aimag,name', { count: 'exact' })
-            .order('aimag').order('name').order('id');
-          if (error) throw error;
-          return { rows: data, complete: count === data.length };
-        })();
-        catalogueSource = request;
-        request.catch(() => { if (catalogueSource === request) catalogueSource = undefined; });
-      }
-      return catalogueSource;
-    }
-
     async function prepareSurvey() {
       if (!access.can_publish) return;
       if (catalogRequest) return catalogRequest;
       locationRetry.hidden = true;
-      locationStatus.textContent = 'Сум, дүүргийн жагсаалтыг ачаалж байна…';
+      locationStatus.textContent = 'Аймаг, нийслэл, сум, дүүргийн жагсаалтыг ачаалж байна…';
       submissionStatus.textContent = locationStatus.textContent;
       catalogRequest = (async () => {
         try {
-          const { rows } = await readCatalogue();
-          soums = rows;
-          soumSelect.replaceChildren(h('option', { value: '' }, 'Сум, дүүрэг сонгох'),
-            ...soums.map((entry) => h('option', { value: entry.id }, locationName(entry))));
+          await ensureConnection();
+          const { data, error } = await client.from('soums').select('id,aimag,name')
+            .order('aimag').order('name').order('id');
+          if (error) throw error;
+          soums = data;
+          const aimags = [...new Set(soums.map((entry) => entry.aimag))];
+          surveyAimag.replaceChildren(h('option', { value: '' }, 'Аймаг, нийслэл сонгох'),
+            ...aimags.map((name) => h('option', { value: name }, name)));
           updateLocation();
-          locationStatus.textContent = soums.length ? '' : 'Сум, дүүргийн жагсаалт хоосон байна.';
+          locationStatus.textContent = soums.length ? '' : 'Аймаг, нийслэл, сум, дүүргийн жагсаалт хоосон байна.';
           if (!soums.length) submissionStatus.textContent = locationStatus.textContent;
           else submissionStatus.textContent = userId ? publisherStatus.textContent : 'Үнэлгээ илгээхийн тулд нэвтэрнэ үү.';
           renderPublisher();
         } catch {
           catalogRequest = undefined;
-          locationStatus.textContent = 'Сум, дүүргийн жагсаалтыг ачаалж чадсангүй. Үнэлгээний хариултаа үргэлжлүүлэн бөглөж болно.';
+          locationStatus.textContent = 'Аймаг, нийслэл, сум, дүүргийн жагсаалтыг ачаалж чадсангүй. Үнэлгээний хариултаа үргэлжлүүлэн бөглөж болно.';
           locationRetry.hidden = false;
-          submissionStatus.textContent = '«Ерөнхий мэдээлэл» хэсэгт сум, дүүргийн жагсаалтыг дахин ачаална уу.';
+          submissionStatus.textContent = '«Ерөнхий мэдээлэл» хэсэгт байршлын жагсаалтыг дахин ачаална уу.';
         }
       })();
       return catalogRequest;
@@ -619,7 +618,6 @@
         }
         renderFilters();
         submissionStatus.textContent = 'Үнэлгээг илгээлээ.';
-        onPublicChange();
         showPublisher(false);
         showDashboard();
         loadDashboard(true);
@@ -730,9 +728,13 @@
       $('publisher-email').focus();
     };
     locationRetry.onclick = prepareSurvey;
+    surveyAimag.onchange = () => {
+      renderSurveySoums();
+      setDraftLocation(undefined, surveyAimag.value);
+    };
     soumSelect.onchange = () => {
       const match = soums.find((entry) => entry.id === soumSelect.value);
-      setDraftLocation(match?.id, match ? locationName(match) : '');
+      setDraftLocation(match?.id, match ? locationName(match) : surveyAimag.value);
     };
 
     renderFilters();
@@ -740,8 +742,7 @@
     window.addEventListener('focus', () => { if (userId) checkPermission(); });
     reloadPublicData();
     return {
-      updateLocation, requestSurvey, readCatalogue, openPublished, publicationTime,
-      publicClient: async () => { await ensureConnection(); return client; },
+      updateLocation, requestSurvey, openPublished,
       openArchive: () => {
         library.open = true;
       },

@@ -1,4 +1,4 @@
-# Гамшгийн эрсдэлийн ерөнхий судалгаа
+# Гамшгийн эрсдэлийн ерөнхий үнэлгээ
 
 «Гамшгийн эрсдэлийн ерөнхий судалгаа» Excel файлыг (Хавсралт А, Б, В, Г + «Эрсдэл» хуудас) вэб программ болгосон. Нийтлэгдсэн үнэлгээг HTTPS эсвэл доорх локал серверээр нээнэ.
 
@@ -7,11 +7,10 @@
 - Оноо, индекс, аюул тус бүрийн эрсдэл болон эрэмбийг шууд тооцно
 - «Ерөнхий тойм» дээр нийтлэгдсэн үнэлгээний дундаж индекс, түвшний хуваарь, аюулын эрэмбэ, жигнэсэн бүрэлдэхүүн болон дэлгэрэнгүй дүн гарна. Аймаг, нийслэл, сум, дүүргээр шүүж дундаж эсвэл хамгийн сүүлийн үнэлгээг үзнэ. Нийтлэгдсэн үнэлгээний дэлгэрэнгүйг JSON, тооцсон дүнг CSV файлаар татаж болно.
 - «Арга зүй» хэсгээс жишээ үнэлгээг үзэж болно.
-- «Нутаг дэвсгэр» хэсэгт аймаг, нийслэл, сум, дүүргийн жагсаалт, аюул тус бүрийн харьцуулалтын хүснэгт, нутаг дэвсгэрийн дэлгэрэнгүй үнэлгээ, судалгааны оноор харьцуулсан график бий.
 - Түвшний босго Excel-д байхгүй тул онолын хүрээг (-0.99 … 84.15) гурав хувааж анхдагч болгосон. «Нооргийн дүн» дээр тухайн судалгааны босгыг өөрчилж болно.
 - Өгөгдөл браузерт автоматаар хадгалагдана; JSON хадгалах/нээх, CSV татах, хэвлэх
-- «Судалгаа бөглөх» хэсэгт аюул тус бүрээр шалгуурын хамт бөглөх болон хүснэгтээр бөглөх горим бий. «Үр дүнг хянах» хэсгээс дутуу үзүүлэлт рүү шууд очих, тооцоолсон дүнг шалгах, баталгаажуулж илгээх боломжтой.
-- «Судалгаа бөглөх» хэсгээс эрхтэй хэрэглэгч үнэлгээ илгээнэ. Илгээсэн үнэлгээ шууд нээгдэж, зочин бүр нийтлэгдсэн үнэлгээг харах, JSON-аар татах боломжтой.
+- «Үнэлгээ хийлгэх» хэсэгт аймаг, нийслэлээ сонгоод харьяалах сум, дүүргээ сонгоно. Аюул тус бүрээр шалгуурын хамт бөглөх болон хүснэгтээр бөглөх горим бий. «Үр дүнг хянах» хэсгээс дутуу үзүүлэлт рүү шууд очих, тооцоолсон дүнг шалгах, баталгаажуулж илгээх боломжтой.
+- «Үнэлгээ хийлгэх» хэсгээс эрхтэй хэрэглэгч үнэлгээ илгээнэ. Илгээсэн үнэлгээ шууд нээгдэж, зочин бүр нийтлэгдсэн үнэлгээг харах, JSON-аар татах боломжтой.
 - Гар утсанд ажиллана, харанхуй горимтой
 
 ## Тооцоо
@@ -52,7 +51,7 @@ The dashboard starts with the average of all published assessments. Each assessm
 
 The overview RPC filters by aimag and soum ID, groups and sums ratings, and divides by the number of published records in scope. The chart, KPI values and results table use the same calculation. Multiple records from one area each contribute independently. The schema has publication IDs and timestamps, with no revision chain or canonical assessment ID. Treating every newer record from an area as a revision would discard potentially distinct assessments. Review any deduplication policy with the data owner before changing the mean.
 
-The overview mean combines available study years and methodology versions. It retains the existing Excel calculation and default thresholds even if a different version is present. The new source details show the observed years, undated count and recorded methodology codes. The single-assessment view displays raw public answers when its methodology cannot be verified or calculated. Regional comparisons continue to calculate `excel-v1` and allow selecting a study year. Their latest mode selects one published record per geography. The overview's latest mode selects one record across the whole chosen scope. Both use publication time and break timestamp ties by ID. Neither mode infers the study year from the publication date.
+The overview mean combines available study years and methodology versions. It retains the existing Excel calculation and default thresholds even if a different version is present. The new source details show the observed years, undated count and recorded methodology codes. The single-assessment view displays raw public answers when its methodology cannot be verified or calculated. The overview's latest mode selects one record across the whole chosen scope, using publication time and breaking timestamp ties by ID.
 
 The known geographical count includes distinct soum/district codes plus identifiable aimag-only records. These are separate reporting units, so the overview count is not a coverage percentage. Unknown locations are not assigned to a geography. Question completeness is separate from geographical coverage. Blank answers count as zero in the approved formula. A hazard with no reported answer remains missing in the public view and CSV. A computed zero remains numeric.
 
@@ -117,7 +116,6 @@ psql "<local DB URL from supabase status>" -v ON_ERROR_STOP=1 -f tests/assessmen
 node scripts/serve.mjs
 ```
 
-- At `http://127.0.0.1:8000/`, check the default average, area filters, latest-only toggle, hazard details and public CSV download. Open **Арга зүй** to view the example. In **Судалгаа бөглөх**, check both the hazard-by-hazard and matrix entry modes, progress, draft reload, local JSON export/import, CSV and print. Use **Үр дүнг хянах** to find unanswered items, review the results and submit.
-- In **Нутаг дэвсгэр**, try the aimag, soum, recorded survey-year and latest-assessment filters. Select a scored hazard cell to open its indicator profile, and open an individual publication to access its JSON file. Check that catalogue coverage counts distinct soums or districts and that the trend requires comparable survey years.
+- At `http://127.0.0.1:8000/`, check the default average, area filters, latest-only toggle, hazard details and public CSV download. Open **Арга зүй** to view the example. In **Үнэлгээ хийлгэх**, check the cascading aimag and soum/district choices, both entry modes, rating colors, first-hazard navigation between sections, progress, draft reload, local JSON export/import, CSV and print. Use **Үр дүнг хянах** to find unanswered items, review the results and submit.
 - From `/admin.html`, create a survey account with an admin-selected password. Create a second confirmed password account in local Supabase Studio. Confirm both can fill out and submit surveys immediately and cannot access administrator account management. Sign in as the administrator and submit a survey. Check each user's assessments in the admin page, open a report and delete an assessment. Disable a survey account and verify further submissions and deletions are refused. In a signed-out window, open any remaining assessment and download its JSON. Confirm the archive and download contain no publisher names or IDs. Reimport the JSON as an approved user to verify the same inputs and results.
 - With the survey loaded, interrupt the API connection. Try refreshing the library and publishing a draft. Check that both failures show a message and that draft reload and export still work. Restore the connection and retry.
