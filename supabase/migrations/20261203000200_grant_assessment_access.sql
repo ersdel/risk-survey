@@ -1,5 +1,5 @@
 -- The browser can ask about its own permission. The allowlist stays outside the Data API.
-create function public.can_publish_assessments()
+create or replace function public.can_publish_assessments()
 returns boolean
 language sql stable security definer
 set search_path = ''
@@ -16,9 +16,11 @@ grant execute on function risk_survey_private.valid_ratings(jsonb) to authentica
 grant select (id, created_at, area, year, inputs, thresholds) on public.assessments to anon, authenticated;
 grant insert (id, area, year, inputs, thresholds) on public.assessments to authenticated;
 
+drop policy if exists assessments_public_read on public.assessments;
 create policy assessments_public_read on public.assessments
   for select to anon, authenticated using (true);
 
+drop policy if exists assessments_approved_publishers on public.assessments;
 create policy assessments_approved_publishers on public.assessments
   for insert to authenticated
   with check (owner_id = (select auth.uid()) and (select public.can_publish_assessments()));

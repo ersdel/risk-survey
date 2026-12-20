@@ -51,18 +51,17 @@
     </div>
     <div id="publisher-panel" class="wrap" hidden>
       <div class="panel account-panel">
-        <h2>Үнэлгээ илгээх эрх</h2>
+        <h2>Нэвтрэх</h2>
         <form id="publisher-sign-in" class="meta" hidden>
-          <label>Имэйл хаяг <input id="publisher-email" type="email" autocomplete="email" required></label>
-          <button type="submit" class="primary">Нэвтрэх холбоос авах</button>
+          <label>Имэйл хаяг <input id="publisher-email" type="email" autocomplete="username" required></label>
+          <label>Нууц үг <input id="publisher-password" type="password" autocomplete="current-password" required></label>
+          <button type="submit" class="primary">Нэвтрэх</button>
         </form>
-        <button id="publisher-confirm-link" type="button" class="primary" hidden>Нэвтрэлтийг баталгаажуулах</button>
         <div id="publisher-actions" class="actions" hidden>
           <button id="publisher-sign-out" type="button">Гарах</button>
         </div>
         <p id="publisher-status" class="muted" role="status"></p>
       </div>
-      <p id="publisher-status" class="muted" role="status"></p>
     </div>
     <div class="nav-band">
       <nav class="wrap page-nav" aria-label="Үндсэн цэс">
@@ -259,6 +258,7 @@
   </main>
   <article id="public-print"></article>
   <footer class="wrap site-footer">
+    <a href="admin.html">Админ нэвтрэх</a>
     <button id="theme-toggle" type="button" aria-pressed="false">
       <svg class="icon" aria-hidden="true"><use href="#icon-moon"/></svg>Харанхуй горим
     </button>
@@ -271,6 +271,7 @@
   <script src="src/public-dashboard.js"></script>
   <script src="src/geography.js"></script>
   <script src="src/supabase-config.js"></script>
+  <script src="src/auth.js"></script>
   <script src="src/assessments.js"></script>
   <script src="src/survey-editor.js"></script>
   <script src="src/app.js"></script>
