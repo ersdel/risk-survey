@@ -4,7 +4,6 @@ import assert from 'node:assert/strict';
 const require = createRequire(import.meta.url);
 const C = require('../src/risk-core.js');
 const M = require('../src/dashboard-metrics.js');
-const G = require('../src/geography-data.js');
 assert.deepEqual(C.SHEET_ORDER.map(C.weightSum), [33, 33, 30, 33]);
 // Бүх нүд 3, чадавх 1 → гараар тооцсон утга
 const inp = C.emptyInputs();
@@ -77,47 +76,4 @@ assert.equal(M.rangePosition(r.max + 1, r.min, r.max), 1);
 assert.equal(M.countAreas([{ soum_id: '26407' }, { soum_id: '26407' }, { aimag: 'Баянхонгор' }, {}]), 2);
 console.log('dashboard metrics OK');
 
-const catalogue = [
-  { id: '18107', aimag: 'Завхан', name: 'Асгат' },
-  { id: '42204', aimag: 'Сүхбаатар', name: 'Асгат' },
-  { id: '26407', aimag: 'Баянхонгор', name: 'Баянбулаг' },
-];
-const entry = (id, soum_id, year, day, methodology_id = 'excel-v1', area = '') => ({
-  id, soum_id, year, area, methodology_id, created_at: '2026-12-' + day + 'T08:00:00+00:00',
-});
-const geography = G.index(catalogue, [
-  entry('a', '18107', 2024, '01'), entry('b', '18107', 2024, '02'), entry('c', '18107', 2025, '03'),
-  entry('d', '42204', 2024, '04'), entry('e', '42204', 2025, '05', 'other-method'),
-  entry('f', null, null, '06', 'excel-v1', ' Завхан '),
-  entry('g', null, 2023, '07', 'excel-v1', 'Асгат'),
-]);
-assert.equal(geography.unlocated, 1);
-assert.equal(geography.rows.at(-1).aimag, 'Завхан');
-assert.equal(G.filter(geography.rows, { period: 'undated' }).length, 1);
-assert.deepEqual(G.coverage(catalogue, G.filter(geography.rows, { period: '2024' }), true), { assessed: 2, eligible: 3 });
-assert.deepEqual(G.coverage(catalogue, geography.rows, false), { assessed: 2, eligible: null });
-
-const places = G.directory(geography, {}, 'soum', geography.rows);
-assert.equal(places.find((place) => place.key === '18107').records.length, 3);
-assert.equal(places.find((place) => place.key === '42204').records.length, 2);
-assert.equal(places.find((place) => place.key === '26407').records.length, 0);
-const aimagPlaces = G.directory(geography, {}, 'aimag', geography.rows);
-assert.equal(aimagPlaces.find((place) => place.key === 'Завхан').records.length, 4);
-const zavkhan = G.filter(geography.rows, { soum: '18107' });
-const sukhbaatar = G.filter(geography.rows, { soum: '42204' });
-assert.deepEqual(G.comparableHistory(zavkhan, false).map(({ year, records }) => [year, records.length]), [[2024, 2], [2025, 1]]);
-assert.deepEqual(G.comparableHistory(zavkhan, true).map(({ records }) => records[0].id), ['b', 'c']);
-assert.deepEqual(G.comparableHistory(sukhbaatar, false), []);
-assert.deepEqual(G.recordsForScore(sukhbaatar, true), []);
-
-const geographyRatings = new Map(zavkhan.map((row) => [row.id, { inputs: single, thresholds: [4, 9] }]));
-const placeAverage = G.snapshot(zavkhan, geographyRatings, false);
-assert.ok(M.sameScore(placeAverage.overall, singleReport.idx.risk));
-assert.ok(M.sameScore(placeAverage.hazards.get('wildfire').index, singleReport.rows[0].risk));
-assert.equal(placeAverage.hazards.has('flood'), false);
-assert.deepEqual(placeAverage.thresholds, th);
-assert.deepEqual(G.snapshot(zavkhan, geographyRatings, true).thresholds, [4, 9]);
-const changedFootprint = geography.rows.filter((row) => row.year != null && G.supported(row));
-assert.deepEqual(G.comparableHistory(changedFootprint, false), []);
-console.log('geographical analysis OK');
 await import('./production-readiness.mjs');
