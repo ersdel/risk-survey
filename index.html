@@ -13,6 +13,7 @@
     <symbol id="icon-grid" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="6.5" height="6.5" rx="1"/><rect x="14" y="3.5" width="6.5" height="6.5" rx="1"/><rect x="3.5" y="14" width="6.5" height="6.5" rx="1"/><rect x="14" y="14" width="6.5" height="6.5" rx="1"/></symbol>
     <symbol id="icon-archive" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="4.5" rx="1"/><path d="M5 8.5V20h14V8.5M10 13h4"/></symbol>
     <symbol id="icon-book" viewBox="0 0 24 24"><path d="M12 5.5c-2.5-2-6.5-2-9-1v14c2.5-1 6.5-1 9 1 2.5-2 6.5-2 9-1v-14c-2.5-1-6.5-1-9 1v14"/></symbol>
+    <symbol id="icon-chat" viewBox="0 0 24 24"><path d="M20.5 11.5a8.5 8.5 0 0 1-12.8 7.3L3 20l1.2-4.5A8.5 8.5 0 1 1 20.5 11.5Z"/><path d="M8 10h8M8 14h5"/></symbol>
     <symbol id="icon-edit" viewBox="0 0 24 24"><path d="M13 5H5v15h15v-8M10 14l.7-3.2 7.1-7.1 2.5 2.5-7.1 7.1Z"/></symbol>
     <symbol id="icon-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.5"/><path d="M4.5 20v-1a5 5 0 0 1 5-5h5a5 5 0 0 1 5 5v1"/></symbol>
     <symbol id="icon-filter" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/><circle cx="8" cy="6" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="10" cy="18" r="2"/></symbol>
@@ -72,6 +73,9 @@
         </button>
         <button id="show-method" type="button">
           <svg class="icon" aria-hidden="true"><use href="#icon-book"/></svg>Арга зүй
+        </button>
+        <button id="show-assistant" type="button">
+          <svg class="icon" aria-hidden="true"><use href="#icon-chat"/></svg>AI туслах
         </button>
       </nav>
     </div>
@@ -221,6 +225,37 @@
     </section>
 
     <section id="method-page" aria-labelledby="method-title" hidden></section>
+
+    <section id="assistant-page" aria-labelledby="assistant-title" hidden>
+      <header class="assistant-heading">
+        <div>
+          <h1 id="assistant-title" tabindex="-1">AI туслах</h1>
+          <p class="muted">Нийтлэгдсэн гамшгийн эрсдэлийн үнэлгээний талаар монгол хэлээр асууж, үзүүлэлт тус бүрийн дүнг тайлбарлуулна уу.</p>
+        </div>
+        <button id="assistant-reset" type="button" disabled>Шинэ яриа</button>
+      </header>
+      <section class="panel assistant-chat" aria-label="AI туслахтай ярилцах">
+        <div id="assistant-welcome" class="assistant-welcome">
+          <h2>Та юу мэдэхийг хүсэж байна вэ?</h2>
+          <p class="muted">Аймаг, сум, дүүрэг, судалгааны он эсвэл аюулын төрлийг дурдвал илүү нарийвчлалтай хариулт авна.</p>
+          <div class="assistant-examples" aria-label="Жишээ асуултууд">
+            <button type="button">Сүхбаатар аймгийн Сүхбаатар сумын чадавхын үнэлгээ ямар үзүүлэлтүүдээрээ илүү дутмаг байна?</button>
+            <button type="button">2026 онд ямар аймгуудын эрсдэлийн индекс хамгийн өндөр байна вэ?</button>
+            <button type="button">Нийтлэгдсэн үнэлгээний дэлгэрэнгүй хариултыг хэрхэн татах вэ?</button>
+          </div>
+        </div>
+        <div id="assistant-messages" class="assistant-messages" role="log" aria-label="Яриа" aria-live="polite" tabindex="0" hidden></div>
+        <form id="assistant-form" class="assistant-form">
+          <label for="assistant-question">Асуулт</label>
+          <div class="assistant-composer">
+            <textarea id="assistant-question" rows="3" maxlength="2000" placeholder="Үнэлгээний талаар асуугаарай…" required></textarea>
+            <button id="assistant-send" class="primary" type="submit" disabled>Илгээх <svg class="icon" aria-hidden="true"><use href="#icon-arrow"/></svg></button>
+          </div>
+          <p id="assistant-status" class="muted" role="status"></p>
+          <p class="assistant-note muted">Хариулт нь нийтлэгдсэн судалгааны өгөгдөлд үндэслэнэ. Дүгнэлтийг үнэлгээний эх сурвалжтай тулгана уу. Хувийн мэдээлэл оруулахгүй байна уу.</p>
+        </form>
+      </section>
+    </section>
   </main>
   <article id="public-print"></article>
   <footer class="wrap site-footer">
@@ -238,6 +273,8 @@
   <script src="src/auth.js"></script>
   <script src="src/assessments.js"></script>
   <script src="src/survey-editor.js"></script>
+  <script src="src/assistant-config.js"></script>
+  <script src="src/assistant.js"></script>
   <script src="src/app.js"></script>
 </body>
 </html>

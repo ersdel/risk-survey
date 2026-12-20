@@ -1,0 +1,11 @@
+**
+!Dockerfile
+!.dockerignore
+!assistant_backend/
+assistant_backend/**
+!assistant_backend/*.py
+!assistant_backend/requirements.txt
+!src/
+src/**
+!src/risk-core.js
+!src/supabase-config.js

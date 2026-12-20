@@ -1,0 +1,17 @@
+services:
+  - type: web
+    name: risk-survey-assistant
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    envVars:
+      - key: OPENAI_API_KEY
+        sync: false
+      - key: OPENAI_MODEL
+        value: gpt-6-luna
+      - key: ASSISTANT_ALLOWED_ORIGINS
+        value: https://ersdel.github.io
+      - key: ASSISTANT_REQUESTS_PER_MINUTE
+        value: "20"

@@ -13,4 +13,6 @@ export const siteFiles = [
   'src/public-data.js',
   'src/public-dashboard.js',
   'src/survey-editor.js',
+  'src/assistant-config.js',
+  'src/assistant.js',
 ];
