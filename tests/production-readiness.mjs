@@ -125,12 +125,12 @@ function chatNode() {
   return {
     children: [], value: '', textContent: '', classList: { toggle() {} },
     querySelectorAll: () => [], addEventListener(type, handler) { this['on' + type] = handler; }, focus() {},
-    append(...items) { for (const item of items) { this.children.push(item); item.parent = this; } },
+    append(...items) { for (const item of items) { this.children.push(item); if (typeof item === 'object') item.parent = this; } },
     remove() { this.parent.children = this.parent.children.filter((item) => item !== this); },
     hasChildNodes() { return Boolean(this.children.length); },
   };
 }
-async function runHostedChat(fetch, openFirst = false) {
+async function runHostedChat(fetch, openFirst = false, direct = false) {
   const nodes = new Map();
   const document = {
     getElementById(id) {
@@ -140,9 +140,13 @@ async function runHostedChat(fetch, openFirst = false) {
     createElement: chatNode,
   };
   const window = { RISK_SURVEY_ASSISTANT_URL: 'https://api.example.test' };
+  if (direct) {
+    delete window.RISK_SURVEY_ASSISTANT_URL;
+    document.currentScript = { dataset: { direct: 'true' } };
+  }
   runInNewContext(assistantScript, {
     document, window, fetch, AbortController, URL,
-    location: { hostname: 'ersdel.github.io', protocol: 'https:', href: 'https://ersdel.github.io/risk-survey/' },
+    location: new URL(direct ? 'https://api.example.test/' : 'https://ersdel.github.io/risk-survey/'),
     setTimeout: (callback, delay) => delay === 3000 ? setTimeout(callback, 0) : undefined,
     clearTimeout,
   });
@@ -165,6 +169,14 @@ assert.deepEqual(requests, [
   ['https://api.example.test/chat', 'POST'],
 ]);
 assert.equal(chatNodes.get('assistant-messages').children.length, 2);
+assert.equal(chatNodes.get('assistant-status').children[1].href, 'https://api.example.test/');
+const directRequests = [];
+const directChat = await runHostedChat(async (url, options) => {
+  directRequests.push([url, options.method]);
+  return { ok: true, json: async () => ({ answer: 'Хариулт' }) };
+}, false, true);
+assert.deepEqual(directRequests, [['https://api.example.test/chat', 'POST']]);
+assert.equal(directChat.get('assistant-messages').children.length, 2);
 const startup = [];
 await runHostedChat(async (url, options) => {
   startup.push(options.method || 'GET');

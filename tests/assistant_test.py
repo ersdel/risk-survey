@@ -139,6 +139,18 @@ class AssistantTests(unittest.TestCase):
         self.assertEqual(result['sources'][0]['id'], RECORD['id'])
         self.assertIn('Сүхбаатар', result['answer'])
 
+    def test_direct_chat_files(self):
+        app = create_app(CONFIG)
+        for path, expected in [('/', b'data-direct="true"'), ('/src/assistant.js', b'assistant-form'),
+                               ('/src/style.css', b'assistant-chat'), ('/.env', None),
+                               ('/src/../assistant_backend/config.py', None)]:
+            status = []
+            body = b''.join(app({'REQUEST_METHOD': 'GET', 'PATH_INFO': path},
+                                lambda code, headers: status.append(code)))
+            self.assertEqual(status, ['200 OK' if expected else '404 Not Found'])
+            if expected:
+                self.assertIn(expected, body)
+
     def test_website_api_contract(self):
         app = create_app(CONFIG, lambda messages, config: {'answer': 'Хариулт', 'sources': []})
         body = json.dumps({'messages': [{'role': 'user', 'content': QUESTION}]}).encode()

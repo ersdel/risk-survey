@@ -8,12 +8,17 @@ from wsgiref.simple_server import WSGIServer, make_server
 from socketserver import ThreadingMixIn
 
 from .assistant import AssistantError, ask
-from .config import settings
+from .config import ROOT, settings
 from .data import DataError, methodology
 
 
 MAX_BODY = 256_000
 MAX_MESSAGES = 13
+PUBLIC_FILES = {
+    '/': ('assistant_backend/chat.html', 'text/html'),
+    '/src/assistant.js': ('src/assistant.js', 'text/javascript'),
+    '/src/style.css': ('src/style.css', 'text/css'),
+}
 
 
 def validate_messages(payload):
@@ -81,6 +86,13 @@ def create_app(config=None, answer=ask):
 
         method = environ['REQUEST_METHOD']
         path = environ.get('PATH_INFO', '')
+        if path in PUBLIC_FILES and method in ('GET', 'HEAD'):
+            filename, mime = PUBLIC_FILES[path]
+            data = (ROOT / filename).read_bytes()
+            start_response('200 OK', [('Content-Type', mime + '; charset=utf-8'),
+                                      ('Content-Length', str(len(data))),
+                                      ('Cache-Control', 'no-cache')])
+            return [data if method == 'GET' else b'']
         if path == '/health' and method == 'GET':
             return reply('200 OK', {'ready': bool(config['openai_key'])})
         if path != '/chat':

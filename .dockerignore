@@ -9,3 +9,6 @@ assistant_backend/**
 src/**
 !src/risk-core.js
 !src/supabase-config.js
+!src/assistant.js
+!src/style.css
+!assistant_backend/chat.html
