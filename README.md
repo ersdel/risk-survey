@@ -43,6 +43,101 @@ node tests/unit.mjs      # хурдан шалгалт
 ```
 Өгөгдөл ба томьёо: `src/risk-core.js`; интерфейс: `src/app.js`, `src/style.css`.
 
+## AI туслах / Python assistant
+
+The **AI туслах** tab answers questions in Mongolian using published assessments. Each submitted assessment stores its original 1–3 ratings in `public.assessments.inputs` (JSONB), keyed by assessment component, indicator and hazard. Drafts in browser storage are unavailable to the assistant. The backend reads the public Supabase view and public methodology codes using the same publishable credentials as the site. No database migration is required.
+
+The Python server uses OpenAI Responses API function calling to look up geographical codes and retrieve the matching assessments. It calculates rating distributions, answered and missing counts and the mean of recorded answers. The official risk and component indices reuse `src/risk-core.js` via Node.js, including the workbook's treatment of blank answers as zero. For capacity, a rating of 1 is poor, 2 medium and 3 good. Blank ratings remain missing in the indicator analysis. Only the implemented `excel-v1` methodology is scored. The answer includes the applicable survey scope and links to recent source assessments when available.
+
+### Create an OpenAI API key and fund the project
+
+1. Sign in to the [OpenAI API Platform](https://platform.openai.com/). In the project selector, create a project such as `METS Risk Survey`, or select an existing project you have permission to use. The first API key may require phone verification.
+2. Open the [API keys page](https://platform.openai.com/api-keys) with that project selected. Create a new secret key, give it a name such as `risk-survey-backend`, and copy it into the repository's ignored `.env` file as `OPENAI_API_KEY`. If using restricted permissions, grant access to create Responses API requests (`POST /v1/responses`). See [project management](https://help.openai.com/en/articles/9186755-managing-projects-in-the-api-platform).
+3. Open the [API billing overview](https://platform.openai.com/account/billing) for the same organization. Add payment details and choose the initial prepaid balance. The current minimum purchase is $5. Review the automatic reload setting before confirming. Credits are consumed by API usage across the organization. See [prepaid billing](https://help.openai.com/en/articles/8264644-setting-up-and-managing-prepaid-api-billing).
+4. In the project settings, open **Limits**, allow the chosen model under **Model usage**, and set a monthly spending limit suited to your budget. Enable hard-limit enforcement if you want requests to stop when the tracked limit is reached. Alerts alone are just notifications, and enforcement can take time. Track actual charges in the [usage dashboard](https://platform.openai.com/usage).
+
+The backend requests the OpenAI model specified in `.env` through the Responses API. It defaults to `gpt-6.1-terra`. For a lower-cost option, use `gpt-6-luna`. Both support function calling. Check your account's model access and assess answer quality using representative Mongolian questions before switching the public site to another model. Current price information is available on the [model pricing page](https://developers.openai.com/api/docs/pricing).
+
+```env
+OPENAI_API_KEY=your_secret_key_here
+OPENAI_MODEL=gpt-6.1-terra
+```
+
+Keep the actual secret key in `.env` or the backend host's environment settings. Restart the Python process whenever you update the key or the configured model.
+
+### Run locally
+
+Use Python 3.11 or later and Node.js. From the repository root, copy `.env.example` to `.env` and set `OPENAI_API_KEY` to your key. The OpenAI model can be configured with `OPENAI_MODEL`. By default the server uses the Supabase project from `src/supabase-config.js`; set `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` in `.env` to use another project. Environment variables take precedence over `.env`.
+
+Run these in two terminals from the repository root:
+
+```sh
+python -m assistant_backend.server
+```
+
+```sh
+node scripts/serve.mjs
+```
+
+Open <http://127.0.0.1:8000/> and select **AI туслах**. The local backend listens at `http://127.0.0.1:8001`. Example question:
+
+> Сүхбаатар аймгийн Сүхбаатар сумын чадавхын үнэлгээ ямар үзүүлэлтүүдээрээ илүү дутмаг байна?
+
+The chat supports follow-up questions. If a place has multiple catalogue matches or lacks published assessments, the assistant can clarify the location or report the missing data. It can distinguish Сүхбаатар сум in Сүхбаатар аймаг (code `42222`) from the namesakes in Сэлэнгэ and Улаанбаатар.
+
+Other supported questions include:
+
+- «2026 онд ямар аймгуудын эрсдэлийн индекс өндөр байна вэ?» — ranked comparisons across reporting areas, across survey years, or for individual hazards and indicators.
+- «Сэлэнгэ аймгийн сумдаас аль нь үнэлгээ илгээгээгүй байна вэ?» — catalogue coverage and counts of published assessments, including missing locations.
+- «Газар хөдлөлтийн эмзэг байдлын үнэлгээний шалгуур юу вэ?» — methodology, indicators, weights and rating criteria.
+- «2025 оны нийтлэгдсэн үнэлгээнүүдийг үзүүлнэ үү.» — publication lists with source links, location and survey year.
+- «Үнэлгээ хэрхэн бөглөх вэ?», «Нээлттэй өгөгдөл татах боломжтой юу?» — guidance for the site's existing navigation, data downloads, accounts and survey workflow.
+
+The model decides which read-only tool to use. The assistant reads site guidance from `assistant_backend/site_help.py`, the live public records from Supabase, and the site's methodology and calculations from `src/risk-core.js`. It sends the selected public data or calculated statistics to OpenAI for the Mongolian explanation. The tool results include data completeness, separately identified unsupported methodologies, and source links. Coverage counts catalogue units with at least one publication. Year comparisons identify whether the sets of known reporting areas are equal, and should be interpreted in light of incomplete coverage. Private drafts and account information are outside the available public dataset.
+
+### Deploy the Python backend
+
+GitHub Pages hosts the static website. Deploy the Python backend separately as an HTTPS web service. Supabase continues to store the survey data. The backend needs both Python and Node.js because it reuses the website's `src/risk-core.js` calculation engine.
+
+#### Render free hosting
+
+The included [Dockerfile](Dockerfile) installs Python, Node.js and Waitress, and listens on the hosting service's `PORT` environment variable. The [Render Blueprint](render.yaml) defines one free web service, uses the `gpt-6-luna` model, and prompts for the secret OpenAI key. No additional database or paid instance is configured.
+
+1. Commit and push the website and backend changes to `ersdel/risk-survey`, then merge them into `main` using the existing pull request workflow. Include `Dockerfile`, `.dockerignore`, `render.yaml`, `assistant_backend/`, `src/assistant.js`, `src/assistant-config.js` and the updated Pages workflow. Keep the local `.env` and `keys` files private.
+2. Sign in to the [Render Dashboard](https://dashboard.render.com/) with your GitHub account. Choose **New → Blueprint** and connect the `ersdel/risk-survey` repository. Select `main` and the `render.yaml` file at the repository root. Review the listed resource and ensure the compute plan is **Free**.
+3. Enter your `OPENAI_API_KEY` when prompted. Render sets `OPENAI_MODEL=gpt-6-luna` and `ASSISTANT_ALLOWED_ORIGINS=https://ersdel.github.io` from the Blueprint. The existing public Supabase configuration is included in the image. If you use a different Supabase project, set `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` on Render.
+4. Deploy the Blueprint and wait until the service is live. Copy the actual `https://...onrender.com` URL shown by Render. Open that URL with `/health` appended and check for `{"ready":true}`. The health response checks server startup and the presence of a key. Testing a real question verifies the OpenAI and database connections.
+5. In GitHub, open **Settings → Secrets and variables → Actions → Variables → New repository variable**. Name it `RISK_ASSISTANT_API_URL` and set its value to the Render service's HTTPS base URL (for example `https://risk-survey-assistant.onrender.com`). Use the actual address supplied by Render. The website appends `/chat` itself.
+6. In GitHub, open **Actions → Deploy to GitHub Pages → Run workflow**, select `main`, and run the workflow. Wait for both the test and deploy jobs to pass. Open <https://ersdel.github.io/risk-survey/>, select **AI туслах**, and ask a question.
+
+If you choose manual Render configuration instead of a Blueprint, create **New → Web Service**, connect the same repository and branch, choose **Docker**, select **Free**, use `./Dockerfile` at the repository root, and enter the three environment variables from step 3. Set the health check path to `/health`. The Dockerfile defines the start command and installs the dependencies.
+
+See [Render Blueprint setup](https://render.com/docs/infrastructure-as-code), [Docker deployment](https://render.com/docs/docker), [GitHub Actions variables](https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/use-variables), and [manually running a GitHub workflow](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow).
+
+Render's free web service sleeps after 15 minutes without traffic and can take approximately one minute to start again. The chat checks `/health` and waits for a sleeping service before sending a chat request. The free instance hours, bandwidth and build minutes are subject to Render's current [free hosting limits](https://render.com/docs/free). OpenAI separately charges the API project for model usage. Configure its enforced spend limit before opening public access.
+
+#### Other HTTPS hosting services
+
+The same Dockerfile can be used on any Docker-capable web host with HTTPS support. Alternatively, install Python and Node.js on the host and run the production WSGI server:
+
+```sh
+python -m pip install -r assistant_backend/requirements.txt
+waitress-serve --listen=0.0.0.0:8001 --threads=4 --call assistant_backend.server:create_app
+```
+
+Use the port supplied by the host if different. Terminate HTTPS at the hosting service or reverse proxy. Set `ASSISTANT_ALLOWED_ORIGINS` to the website origin(s), including `https://ersdel.github.io` for the current GitHub Pages site. The backend accepts chat requests from public visitors. It has an in-process concurrency limit and request limits (five per minute per client address, and twenty per minute globally by default; configure the global limit using `ASSISTANT_REQUESTS_PER_MINUTE`). Behind an unconfigured reverse proxy, client addresses can be shared, making the five-per-minute limit apply to multiple visitors. The process-local limits reset on restart. For deployment behind a proxy or across multiple instances, apply appropriate rate and spending limits at the host or gateway.
+
+For any hosting service, set the GitHub repository variable `RISK_ASSISTANT_API_URL` to the public HTTPS base URL of the Python backend as described above. The Pages workflow writes that URL into the staged public configuration. The OpenAI key belongs in the backend host's environment variables. Redeploy Pages after setting the URL, verify `/health`, and test a question in the **AI туслах** tab.
+
+### Assistant checks
+
+```sh
+python -m unittest discover -s tests -p assistant_test.py
+node tests/unit.mjs
+```
+
+These checks exercise the geographic lookup, partial ratings, official calculations, coverage, comparisons, publication listings, site help, billing-error handling, tool calls and chat API with simulated HTTP responses. Test a real OpenAI request after configuring the key and a published assessment. User chat text and the selected public survey statistics are sent to OpenAI for response generation, with Responses API storage disabled. Chat history is kept in the open browser tab and a recent portion is submitted with each follow-up.
+
 ## Supabase setup
 
 The dashboard starts with the average of all published assessments. Each assessment has equal weight, and blank ratings count as zero, matching the workbook. A hazard with no recorded answers is shown as missing in the ranking and profiles. Aggregated rating totals can establish a lower bound on missing answers, while a single published assessment shows exact completeness. Area filters apply to the dashboard and archive. Averages use the default risk thresholds. With **Зөвхөн сүүлийн үнэлгээ** enabled, the dashboard shows the most recently submitted assessment in scope and uses its saved thresholds. The standalone example is available under **Арга зүй**.

@@ -18,15 +18,15 @@
 
   // ---------- табууд ----------
   function showPage(page, section = page) {
-    for (const name of ['dashboard', 'survey', 'method']) $(`#${name}-page`).hidden = name !== page;
-    for (const name of ['dashboard', 'data', 'survey', 'method']) {
+    for (const name of ['dashboard', 'survey', 'method', 'assistant']) $(`#${name}-page`).hidden = name !== page;
+    for (const name of ['dashboard', 'data', 'survey', 'method', 'assistant']) {
       const button = $(`#show-${name}`);
       if (name === section) button.setAttribute('aria-current', 'page');
       else button.removeAttribute('aria-current');
     }
     const target = {
       dashboard: '#dashboard-title', data: '#open-data-title',
-      survey: '#survey-title', method: '#method-title',
+      survey: '#survey-title', method: '#method-title', assistant: '#assistant-title',
     }[section];
     $(target).focus({ preventScroll: true });
     if (section === 'data') $(target).scrollIntoView({ block: 'start' });
@@ -222,6 +222,7 @@
   $('#show-data').onclick = () => { library.openArchive(); showPage('dashboard', 'data'); };
   $('#show-survey').onclick = () => library.requestSurvey();
   $('#data-method').onclick = $('#show-method').onclick = () => showPage('method');
+  $('#show-assistant').onclick = () => showPage('assistant');
   const assessmentId = new URLSearchParams(location.search).get('assessment');
   if (/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(assessmentId || '')) library.openPublished(assessmentId);
 })();

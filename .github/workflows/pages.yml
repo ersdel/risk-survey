@@ -18,6 +18,9 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
       - run: node tests/unit.mjs
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - run: python -m unittest discover -s tests -p assistant_test.py
   deploy:
     needs: test
     runs-on: ubuntu-latest
@@ -31,6 +34,8 @@ jobs:
         with: { node-version: 22 }
       - name: Stage public site files
         run: node scripts/stage-pages.mjs "$RUNNER_TEMP/risk-survey-pages"
+        env:
+          RISK_ASSISTANT_API_URL: ${{ vars.RISK_ASSISTANT_API_URL }}
       - uses: actions/upload-pages-artifact@v3
         with:
           path: ${{ runner.temp }}/risk-survey-pages

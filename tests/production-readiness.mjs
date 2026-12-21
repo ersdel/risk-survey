@@ -119,6 +119,58 @@ runInNewContext(await readFile(new URL('../src/supabase-config.js', import.meta.
 assert.deepEqual(Object.keys(config.window.RISK_SURVEY_SUPABASE).sort(), ['publishableKey', 'url']);
 assert.ok(config.window.RISK_SURVEY_SUPABASE.publishableKey.startsWith('sb_publishable_'));
 
+// A sleeping hosted API should wake before a paid chat request is made.
+const assistantScript = await readFile(new URL('../src/assistant.js', import.meta.url), 'utf8');
+function chatNode() {
+  return {
+    children: [], value: '', textContent: '', classList: { toggle() {} },
+    querySelectorAll: () => [], addEventListener() {}, focus() {},
+    append(...items) { for (const item of items) { this.children.push(item); item.parent = this; } },
+    remove() { this.parent.children = this.parent.children.filter((item) => item !== this); },
+    hasChildNodes() { return Boolean(this.children.length); },
+  };
+}
+async function runHostedChat(fetch) {
+  const nodes = new Map();
+  const document = {
+    getElementById(id) {
+      if (!nodes.has(id)) nodes.set(id, chatNode());
+      return nodes.get(id);
+    },
+    createElement: chatNode,
+  };
+  const window = { RISK_SURVEY_ASSISTANT_URL: 'https://api.example.test' };
+  runInNewContext(assistantScript, {
+    document, window, fetch, AbortController, URL,
+    location: { hostname: 'ersdel.github.io', protocol: 'https:', href: 'https://ersdel.github.io/risk-survey/' },
+    setTimeout: (callback, delay) => delay === 3000 ? setTimeout(callback, 0) : undefined,
+    clearTimeout,
+  });
+  document.getElementById('assistant-question').value = 'Сайт ямар зорилготой вэ?';
+  await document.getElementById('assistant-form').onsubmit({ preventDefault() {} });
+  return nodes;
+}
+const requests = [];
+const chatNodes = await runHostedChat(async (url, options) => {
+  requests.push([url, options.method || 'GET']);
+  if (requests.length === 1) throw new TypeError('Hosting instance is sleeping');
+  if (requests.length === 2) return { ok: true, json: async () => ({ ready: true }) };
+  assert.equal(options.method, 'POST');
+  return { ok: true, json: async () => ({ answer: 'Судалгааны үнэлгээний сайт.', sources: [] }) };
+});
+assert.deepEqual(requests, [
+  ['https://api.example.test/health', 'GET'],
+  ['https://api.example.test/health', 'GET'],
+  ['https://api.example.test/chat', 'POST'],
+]);
+assert.equal(chatNodes.get('assistant-messages').children.length, 2);
+const notReady = await runHostedChat(async (url) => {
+  assert.equal(url, 'https://api.example.test/health');
+  return { ok: true, json: async () => ({ ready: false }) };
+});
+assert.match(notReady.get('assistant-status').textContent, /API түлхүүр/);
+assert.equal(notReady.get('assistant-messages').children.length, 0);
+
 // Older installations retire their legacy cache and unregister their service worker.
 const events = {}, retired = [];
 runInNewContext(await readFile(new URL('../sw.js', import.meta.url), 'utf8'), {

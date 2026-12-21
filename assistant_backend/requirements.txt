@@ -1,0 +1,2 @@
+# Production WSGI server. Local development uses Python's standard library.
+waitress>=3,<4
