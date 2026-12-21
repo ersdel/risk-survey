@@ -124,13 +124,13 @@ const assistantScript = await readFile(new URL('../src/assistant.js', import.met
 function chatNode() {
   return {
     children: [], value: '', textContent: '', classList: { toggle() {} },
-    querySelectorAll: () => [], addEventListener() {}, focus() {},
+    querySelectorAll: () => [], addEventListener(type, handler) { this['on' + type] = handler; }, focus() {},
     append(...items) { for (const item of items) { this.children.push(item); item.parent = this; } },
     remove() { this.parent.children = this.parent.children.filter((item) => item !== this); },
     hasChildNodes() { return Boolean(this.children.length); },
   };
 }
-async function runHostedChat(fetch) {
+async function runHostedChat(fetch, openFirst = false) {
   const nodes = new Map();
   const document = {
     getElementById(id) {
@@ -146,6 +146,7 @@ async function runHostedChat(fetch) {
     setTimeout: (callback, delay) => delay === 3000 ? setTimeout(callback, 0) : undefined,
     clearTimeout,
   });
+  if (openFirst) document.getElementById('show-assistant').onclick();
   document.getElementById('assistant-question').value = 'Сайт ямар зорилготой вэ?';
   await document.getElementById('assistant-form').onsubmit({ preventDefault() {} });
   return nodes;
@@ -164,6 +165,13 @@ assert.deepEqual(requests, [
   ['https://api.example.test/chat', 'POST'],
 ]);
 assert.equal(chatNodes.get('assistant-messages').children.length, 2);
+const startup = [];
+await runHostedChat(async (url, options) => {
+  startup.push(options.method || 'GET');
+  if (startup.length === 1) return { ok: false, status: 502 };
+  return { ok: true, json: async () => ({ ready: true, answer: 'Хариулт' }) };
+}, true);
+assert.deepEqual(startup, ['GET', 'GET', 'POST']);
 const notReady = await runHostedChat(async (url) => {
   assert.equal(url, 'https://api.example.test/health');
   return { ok: true, json: async () => ({ ready: false }) };
