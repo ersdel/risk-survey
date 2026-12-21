@@ -65,28 +65,39 @@
     status.classList.toggle('survey-error', error);
   }
 
-  async function waitForHostedBackend() {
-    // A free hosting instance may be asleep. Wake it with an inexpensive GET;
-    // submit the paid chat request exactly once, only after the API is responding.
-    if (!window.RISK_SURVEY_ASSISTANT_URL) return;
-    const deadline = Date.now() + 90000;
-    do {
+  let pendingHealth;
+  function checkHealth(timeout = 30000) {
+    if (pendingHealth) return pendingHealth;
+    pendingHealth = (async () => {
       const probe = new AbortController();
-      const timer = setTimeout(() => probe.abort(), 5000);
-      let health;
+      const timer = setTimeout(() => probe.abort(), timeout);
       try {
         const response = await fetch(service + '/health', { signal: probe.signal, cache: 'no-store' });
-        if (response.ok) health = await response.json();
+        if (response.ok) return await response.json();
       } catch {
         // The host may return a loading page or a network timeout during startup.
       } finally {
         clearTimeout(timer);
       }
+    })().finally(() => { pendingHealth = undefined; });
+    return pendingHealth;
+  }
+
+  // Wake Render while the visitor types. Share the GET with an immediate submission.
+  if (window.RISK_SURVEY_ASSISTANT_URL) {
+    $('show-assistant').addEventListener('click', () => { if (!busy) checkHealth(); });
+  }
+
+  async function waitForHostedBackend() {
+    if (!window.RISK_SURVEY_ASSISTANT_URL) return;
+    const deadline = Date.now() + 150000;
+    while (Date.now() < deadline) {
+      const health = await checkHealth(Math.min(30000, deadline - Date.now()));
       if (health?.ready === true) return;
       if (health?.ready === false) throw new Error('AI туслахын API түлхүүр серверт тохируулаагүй байна.');
       setStatus('AI туслахын сервер асаж байна. Түр хүлээнэ үү…');
       if (Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 3000));
-    } while (Date.now() < deadline);
+    }
     throw new Error('AI туслахын сервер бэлэн болсонгүй. Түр хүлээгээд дахин оролдоно уу.');
   }
 
