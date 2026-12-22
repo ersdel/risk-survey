@@ -20,9 +20,9 @@
 
   function submission(draft, soum) {
     if (!soum) throw invalidSubmission('location', 'Илгээхийн өмнө аймаг, нийслэл болон сум, дүүргээ сонгоно уу.');
-    const year = draft.year ? Number(draft.year) : null;
+    const year = String(draft.year ?? '').trim() ? Number(draft.year) : C.currentYear();
     const thresholds = draft.thresholds ?? null;
-    if (year !== null && (!Number.isInteger(year) || year < 2000 || year > 2100)) {
+    if (!Number.isInteger(year) || year < 2000 || year > 2100) {
       throw invalidSubmission('year', 'Судалгааны оныг 2000–2100 хооронд оруулна уу.');
     }
     if (thresholds !== null && (!Array.isArray(thresholds) || thresholds.length !== 2 ||
@@ -73,6 +73,7 @@
     const results = $('dashboard-results');
     const aimagSelect = $('filter-aimag');
     const filterSoum = $('filter-soum');
+    const filterYear = $('filter-year');
     const latestToggle = $('latest-only');
     const library = $('assessment-library');
     const libraryStatus = $('library-status');
@@ -103,16 +104,17 @@
     let userId = null, access = {}, publisherBusy = false, permissionRequest = 0, pendingSubmission;
     let requestedSurvey = false, permissionCheck, draftOwner = null;
     let soums = [], areas = [], aimag = '', soum = '', latest = false;
-    let areaLoad, areasKnown = false;
+    let year = null;
     let page = 0, listRequest = 0, dashboardRequest = 0, areaRequest = 0;
     let selectedId, selectedRow, renderedRow, sourceRequest, downloadRequest;
 
     function scopeLabel() {
       const area = areas.find((entry) => entry.soum_id === soum);
-      return area ? title(area) : aimag || 'Бүх нутаг дэвсгэр';
+      return (area ? title(area) : aimag || 'Бүх нутаг дэвсгэр') + (year ? ' · ' + year + ' он' : '');
     }
 
     function withScope(query) {
+      if (year) query = query.eq('year', year);
       if (aimag) query = query.eq('aimag', aimag);
       if (soum) query = query.eq('soum_id', soum);
       return query;
@@ -145,19 +147,25 @@
       filterRetry.hidden = true;
       try {
         await ensureConnection();
-        const { data, error } = await client.from('published_assessment_areas')
-          .select('soum_id,' + LOCATION_FIELDS).order('aimag').order('soum_name');
+        const [{ data, error }, years] = await Promise.all([
+          client.from('published_assessment_areas')
+            .select('soum_id,' + LOCATION_FIELDS).order('aimag').order('soum_name'),
+          P.publishedYears(client),
+        ]);
         if (error) throw error;
         if (request !== areaRequest) return;
         areas = data;
-        areasKnown = true;
+        filterYear.replaceChildren(h('option', { value: '' }, 'Бүх он'),
+          ...years.map((value) => h('option', { value }, String(value))));
+        const previousYear = year;
+        if (!years.includes(year)) year = null;
+        filterYear.value = year || '';
         const previousAimag = aimag, previousSoum = soum;
         renderFilters();
-        if (aimag !== previousAimag || soum !== previousSoum) changeScope();
+        if (year !== previousYear || aimag !== previousAimag || soum !== previousSoum) changeScope();
       } catch {
         if (request === areaRequest && client) {
-          areasKnown = false;
-          filterStatus.textContent = 'Нутаг дэвсгэрийн шүүлтүүрийг ачаалж чадсангүй.';
+          filterStatus.textContent = 'Шүүлтүүрийг ачаалж чадсангүй.';
           filterRetry.hidden = false;
         }
       }
@@ -244,7 +252,7 @@
         + publicationTime(row.created_at) + ' (Улаанбаатарын цаг)';
       const report = P.supported(row) ? publicReport(C.compute(draft.inputs), {
         title: heading, note, thresholds: draft.thresholds, count: 1,
-        areaCount: window.DashboardMetrics.countAreas([row]), metadata: P.publishedMetadata([row]),
+        metadata: P.publishedMetadata([row]),
         inputs: draft.inputs, single: true, actions: buttons, status: message,
       }) : [h('section', { class: 'panel' }, h('h2', { tabindex: '-1' }, heading), h('p', { class: 'muted' }, note),
         h('p', {}, row.methodology_id ? 'Арга зүйн хувилбар ' + row.methodology_id + '. Энэ хувилбарын индексийг тооцох боломжгүй.'
@@ -304,22 +312,23 @@
             renderPublished(row, focus);
           }
         } else {
-          const { data, error } = await client.rpc('get_assessment_average', {
-            aimag_filter: aimag || null, soum_filter: soum || null,
-          });
+          const scope = { aimag, soum, year };
+          const rows = year ? await P.readRecords(client, scope, { inputs: true, signal }) : null;
+          const { data, error } = rows ? { data: P.averageData(rows) }
+            : await client.rpc('get_assessment_average', {
+              aimag_filter: aimag || null, soum_filter: soum || null,
+            });
           if (error) throw error;
-          if (data.count) await areaLoad;
           if (request !== dashboardRequest) return;
           setDashboardState(data.count ? 'ready' : 'empty',
             data.count ? '' : 'Мэдээлэл байхгүй. Сонгосон хүрээнд нийтлэгдсэн үнэлгээ алга.');
           if (data.count) {
-            const scopedAreas = areas.filter((entry) => (!aimag || entry.aimag === aimag) && (!soum || entry.soum_id === soum));
-            const metadataRequest = P.readRecords(client, { aimag, soum }, { signal }).then(P.publishedMetadata);
+            const metadataRequest = rows ? Promise.resolve(P.publishedMetadata(rows))
+              : P.readRecords(client, scope, { signal }).then(P.publishedMetadata);
             results.replaceChildren(...publicReport(C.computeAverage(data.rating_totals, data.count), {
               title: 'Нийтлэгдсэн үнэлгээний дундаж',
               note: scopeLabel() + ' · ' + data.count.toLocaleString('mn-MN') + ' нийтлэгдсэн үнэлгээнд үндэслэв.',
               count: data.count, ratingTotals: data.rating_totals, metadataRequest, aggregation: 'all',
-              areaCount: areasKnown ? window.DashboardMetrics.countAreas(scopedAreas) : null,
             }));
             if (focus) focusReport();
           }
@@ -331,7 +340,7 @@
     }
 
     function reloadPublicData() {
-      areaLoad = loadAreas();
+      loadAreas();
       selectedRow = undefined;
       loadDashboard();
     }
@@ -593,8 +602,8 @@
       }
       clearValidation();
       const { filled, total } = C.progress(payload.inputs);
-      const year = payload.year ? ' · ' + payload.year + ' он' : ' · Он тэмдэглээгүй';
-      if (!confirm(payload.area + year + '\n' + filled + ' / ' + total + ' хариулт бөглөсөн.\n\n'
+      const yearLabel = ' · ' + payload.year + ' он';
+      if (!confirm(payload.area + yearLabel + '\n' + filled + ' / ' + total + ' хариулт бөглөсөн.\n\n'
         + 'Нутаг дэвсгэр, он, хариулт болон эрсдэлийн босгыг нийтэд харуулахаар үнэлгээг илгээх үү?')) return;
 
       const snapshot = JSON.stringify(payload);
@@ -612,6 +621,8 @@
         pendingSubmission = undefined;
         aimag = location.aimag;
         soum = location.id;
+        year = null;
+        filterYear.value = '';
         latest = false;
         if (!areas.some((area) => area.soum_id === soum)) {
           areas = [...areas, { aimag, soum_id: soum, soum_name: location.name }];
@@ -622,7 +633,7 @@
         showDashboard();
         loadDashboard(true);
         loadList();
-        areaLoad = loadAreas();
+        loadAreas();
       } catch (error) {
         if (error.code === '42501') {
           access.can_publish = false;
@@ -650,7 +661,7 @@
       if (downloadRequest) return;
       const request = downloadRequest = new AbortController();
       const all = format === 'json';
-      const scope = all ? {} : { aimag, soum };
+      const scope = all ? {} : { aimag, soum, year };
       const hazard = exportHazard.value;
       const label = all ? 'бүх нутаг дэвсгэр' : scopeLabel();
       exportJson.disabled = exportCsv.disabled = exportHazard.disabled = true;
@@ -690,6 +701,7 @@
 
     aimagSelect.onchange = () => { aimag = aimagSelect.value; soum = ''; changeScope(); };
     filterSoum.onchange = () => { soum = filterSoum.value; changeScope(); };
+    filterYear.onchange = () => { year = Number(filterYear.value) || null; changeScope(); };
     latestToggle.onclick = () => { latest = !latest; changeScope(); };
     const example = $('method-example');
     example.addEventListener('toggle', () => {

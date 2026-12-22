@@ -9,13 +9,16 @@
   const transcript = $('assistant-messages');
   const status = $('assistant-status');
   const local = ['localhost', '127.0.0.1'].includes(location.hostname) && location.protocol === 'http:';
-  const base = window.RISK_SURVEY_ASSISTANT_URL || (local ? 'http://127.0.0.1:8001' : '');
+  const direct = document.currentScript?.dataset.direct === 'true';
+  const base = direct ? location.origin : window.RISK_SURVEY_ASSISTANT_URL || (local ? 'http://127.0.0.1:8001' : '');
   const service = base.replace(/\/+$/, '');
   const endpoint = service ? service + '/chat' : '';
   let busy = false;
+  let openedDirect = false;
   let history = [];
 
   function updateControls() {
+    status.classList.toggle('assistant-loading', busy);
     send.disabled = busy || !endpoint || !question.value.trim();
     reset.disabled = busy || !history.length;
     question.disabled = busy || !endpoint;
@@ -27,7 +30,9 @@
     const label = document.createElement('strong');
     label.textContent = role === 'user' ? 'Та' : 'AI туслах';
     const text = document.createElement('p');
-    text.textContent = content;
+    text.textContent = role === 'assistant'
+      ? content.replace(/^#{1,6}\s+/gm, '').replace(/\*\*([^*\n]+)\*\*/g, '$1')
+      : content;
     entry.append(label, text);
     const usable = sources.filter((source) => /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(source.id || ''));
     if (usable.length) {
@@ -38,7 +43,7 @@
       for (const source of usable) {
         const item = document.createElement('li');
         const link = document.createElement('a');
-        const url = new URL(location.href);
+        const url = new URL(direct ? $('survey-home').href : location.href);
         url.search = '';
         url.hash = '';
         url.searchParams.set('assessment', source.id);
@@ -63,6 +68,17 @@
   function setStatus(text, error = false) {
     status.textContent = text;
     status.classList.toggle('survey-error', error);
+  }
+
+  function offerDirectChat() {
+    if (direct || !window.RISK_SURVEY_ASSISTANT_URL) return;
+    const link = document.createElement('a');
+    link.href = service + '/';
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    link.onclick = () => { openedDirect = true; };
+    link.textContent = 'AI туслахыг шинэ цонхонд нээх';
+    status.append(' ', link);
   }
 
   let pendingHealth;
@@ -93,9 +109,11 @@
     const deadline = Date.now() + 150000;
     while (Date.now() < deadline) {
       const health = await checkHealth(Math.min(30000, deadline - Date.now()));
+      if (openedDirect) throw new Error('Асуултыг үндсэн сайтаас илгээгээгүй.');
       if (health?.ready === true) return;
       if (health?.ready === false) throw new Error('AI туслахын API түлхүүр серверт тохируулаагүй байна.');
-      setStatus('AI туслахын сервер асаж байна. Түр хүлээнэ үү…');
+      setStatus('Сервертэй холбогдож байна. Хөтөч холболтыг хориглосон бол туслахыг тусад нь нээнэ үү.');
+      offerDirectChat();
       if (Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 3000));
     }
     throw new Error('AI туслахын сервер бэлэн болсонгүй. Түр хүлээгээд дахин оролдоно уу.');
@@ -128,13 +146,14 @@
     const userMessage = { role: 'user', content };
     const entry = message('user', content);
     busy = true;
+    openedDirect = false;
     question.value = '';
     updateControls();
     setStatus('AI туслахтай холбогдож байна…');
     let timeout;
     try {
       await waitForHostedBackend();
-      setStatus('Нийтлэгдсэн үнэлгээг шалгаж, хариулт бэлтгэж байна…');
+      setStatus('Хариулт бэлтгэж байна…');
       const controller = new AbortController();
       timeout = setTimeout(() => controller.abort(), 115000);
       const messages = [...history.slice(-12), userMessage];
@@ -157,6 +176,7 @@
       question.value = content;
       setStatus(error.name === 'AbortError' ? 'Хариулт хэт удаж байна. Дахин оролдоно уу.' :
         error instanceof TypeError || error instanceof SyntaxError ? 'AI туслахын сервертэй холбогдож чадсангүй. Дахин оролдоно уу.' : error.message, true);
+      offerDirectChat();
     } finally {
       clearTimeout(timeout);
       busy = false;

@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="mn">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI туслах</title>
+<link rel="stylesheet" href="/src/style.css">
+<main class="wrap" id="assistant-page">
+  <header class="assistant-heading">
+    <h1>AI туслах</h1>
+    <button id="assistant-reset" disabled>Шинэ яриа</button>
+  </header>
+  <section class="panel assistant-chat">
+    <div id="assistant-welcome" class="assistant-welcome">
+      <h2>Та юу мэдэхийг хүсэж байна вэ?</h2>
+      <div class="assistant-examples">
+        <button type="button">Эрсдэлийн индексийг хэрхэн тооцдог вэ? Жишээгээр тайлбарлаарай.</button>
+        <button type="button">Гамшгийг даван туулах чадавх сайжрахад эрсдэлийн оноо яаж өөрчлөгдөх вэ?</button>
+        <button type="button">Судалгааны он, байршлаар шүүж, үр дүнг хэрхэн татах вэ?</button>
+      </div>
+    </div>
+    <div id="assistant-messages" class="assistant-messages" role="log" hidden></div>
+    <form id="assistant-form" class="assistant-form">
+      <label for="assistant-question">Асуулт</label>
+      <div class="assistant-composer">
+        <textarea id="assistant-question" rows="3" maxlength="2000" required></textarea>
+        <button id="assistant-send" class="primary" disabled>Илгээх</button>
+      </div>
+      <p id="assistant-status" role="status"></p>
+      <p class="muted">Хувийн мэдээлэл оруулахгүй байна уу. Хариултыг эх сурвалжтай тулгана уу.</p>
+    </form>
+  </section>
+  <a id="survey-home" href="https://ersdel.github.io/risk-survey/">Үндсэн сайт руу буцах</a>
+</main>
+<script src="/src/assistant.js" data-direct="true"></script>
+</html>

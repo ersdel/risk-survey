@@ -97,6 +97,40 @@ assert.deepEqual(P.publishedMetadata([record, second]), {
   count: 2, areaCount: 1, years: [2024], undated: 1, methods: ['different', 'excel-v1'], latest: second.created_at,
 });
 
+assert.equal(P.methodLabel(record.methodology_id), 'Индикаторын аргачлал');
+const sample = [record, second, { ...second, id: 'third', year: 2025 }, { ...second, id: 'fourth' }];
+const mockClient = {
+  from(table) {
+    let data = sample;
+    return {
+      select() { return this; },
+      order(field) { data = [...data].sort((a, b) => a[field].localeCompare(b[field])); return this; },
+      limit() { return this; },
+      gt(field, value) { data = data.filter(row => row[field] > value); return this; },
+      eq(field, value) { data = data.filter(row => row[field] === value); return this; },
+      in(field, values) { data = data.filter(row => values.includes(row[field])); return this; },
+      then(resolve) { resolve({ data: table === 'assessments' ? data : data.slice(0, 2) }); },
+    };
+  },
+};
+assert.deepEqual(await P.publishedYears(mockClient), [2025, 2024]);
+const filtered = await P.readRecords(mockClient, { year: 2024, soum: record.soum_id }, { inputs: true });
+assert.deepEqual(filtered.map(row => row.id), ['fourth', 'second']);
+assert.equal((await P.readRecords(mockClient, { year: 2024, aimag: 'Бусад' })).length, 0);
+const yearTotals = P.averageData([...filtered, { inputs: C.emptyInputs() }]);
+assert.equal(yearTotals.count, 3);
+assert.equal(C.computeAverage(yearTotals.rating_totals, yearTotals.count).rows[0].hazard, 20 / 3);
+
+const library = { window: { RiskCore: C, PublicData: P } };
+const librarySource = await readFile(new URL('../src/assessments.js', import.meta.url), 'utf8');
+runInNewContext(librarySource.replace('{ init };', '{ init, submission };'), library);
+const submitYear = year => library.window.AssessmentLibrary.submission({ year, inputs: zero }, { id: '1', name: 'Сум', aimag: 'Аймаг' }).year;
+assert.equal(submitYear(''), C.currentYear());
+assert.equal(submitYear(null), C.currentYear());
+assert.equal(submitYear('2024'), 2024);
+assert.throws(() => submitYear('1999'), { field: 'year' });
+
+
 // Check the deployment allowlist covers every relative runtime asset without including repository data.
 for (const page of ['index.html', 'admin.html']) {
   assert.ok(siteFiles.includes(page));
@@ -123,14 +157,14 @@ assert.ok(config.window.RISK_SURVEY_SUPABASE.publishableKey.startsWith('sb_publi
 const assistantScript = await readFile(new URL('../src/assistant.js', import.meta.url), 'utf8');
 function chatNode() {
   return {
-    children: [], value: '', textContent: '', classList: { toggle() {} },
+    children: [], value: '', textContent: '', classList: { toggle(name, value) { this[name] = value; } },
     querySelectorAll: () => [], addEventListener(type, handler) { this['on' + type] = handler; }, focus() {},
-    append(...items) { for (const item of items) { this.children.push(item); item.parent = this; } },
+    append(...items) { for (const item of items) { this.children.push(item); if (typeof item === 'object') item.parent = this; } },
     remove() { this.parent.children = this.parent.children.filter((item) => item !== this); },
     hasChildNodes() { return Boolean(this.children.length); },
   };
 }
-async function runHostedChat(fetch, openFirst = false) {
+async function runHostedChat(fetch, openFirst = false, direct = false) {
   const nodes = new Map();
   const document = {
     getElementById(id) {
@@ -140,15 +174,23 @@ async function runHostedChat(fetch, openFirst = false) {
     createElement: chatNode,
   };
   const window = { RISK_SURVEY_ASSISTANT_URL: 'https://api.example.test' };
+  if (direct) {
+    delete window.RISK_SURVEY_ASSISTANT_URL;
+    document.currentScript = { dataset: { direct: 'true' } };
+  }
   runInNewContext(assistantScript, {
     document, window, fetch, AbortController, URL,
-    location: { hostname: 'ersdel.github.io', protocol: 'https:', href: 'https://ersdel.github.io/risk-survey/' },
+    location: new URL(direct ? 'https://api.example.test/' : 'https://ersdel.github.io/risk-survey/'),
     setTimeout: (callback, delay) => delay === 3000 ? setTimeout(callback, 0) : undefined,
     clearTimeout,
   });
   if (openFirst) document.getElementById('show-assistant').onclick();
   document.getElementById('assistant-question').value = 'Сайт ямар зорилготой вэ?';
-  await document.getElementById('assistant-form').onsubmit({ preventDefault() {} });
+  const submit = document.getElementById('assistant-form').onsubmit({ preventDefault() {} });
+  const statusClasses = document.getElementById('assistant-status').classList;
+  assert.equal(statusClasses['assistant-loading'], true);
+  await submit;
+  assert.equal(statusClasses['assistant-loading'], false);
   return nodes;
 }
 const requests = [];
@@ -165,6 +207,14 @@ assert.deepEqual(requests, [
   ['https://api.example.test/chat', 'POST'],
 ]);
 assert.equal(chatNodes.get('assistant-messages').children.length, 2);
+assert.equal(chatNodes.get('assistant-status').children[1].href, 'https://api.example.test/');
+const directRequests = [];
+const directChat = await runHostedChat(async (url, options) => {
+  directRequests.push([url, options.method]);
+  return { ok: true, json: async () => ({ answer: 'Хариулт' }) };
+}, false, true);
+assert.deepEqual(directRequests, [['https://api.example.test/chat', 'POST']]);
+assert.equal(directChat.get('assistant-messages').children.length, 2);
 const startup = [];
 await runHostedChat(async (url, options) => {
   startup.push(options.method || 'GET');

@@ -105,8 +105,7 @@
         button.tabIndex = id === step ? 0 : -1;
         if (C.SHEETS[id]) {
           const section = C.progress(state.inputs, id);
-          const remaining = section.total - section.filled;
-          detail.textContent = countLabel(section) + (remaining ? ' · ' + remaining + ' дутуу' : ' · Бүрэн');
+          detail.textContent = countLabel(section);
         } else if (id === 'info') {
           detail.textContent = state.area ? state.area : 'Байршил, судалгааны он';
         }
@@ -284,7 +283,6 @@
 
     function sheetView(sid) {
       const sheet = C.SHEETS[sid];
-      const weight = C.weightSum(sid);
       const body = h('div');
       const switcher = h('button', { type: 'button', onclick: () => {
         layout = layout === 'guided' ? 'matrix' : 'guided';
@@ -305,8 +303,6 @@
             switcher)),
         h('p', { class: 'muted' }, 'Үзүүлэлт бүрийг тухайн аюулаар 1–3 зэрэглэлээр үнэлнэ. Оноо нь жин ба зэрэглэлийн үржвэр юм.'),
         sheet.note ? h('p', { class: 'muted' }, sheet.note) : null,
-        weight !== 33 ? h('p', { class: 'notice' },
-          'Excel-ийн «Нийт» нүдэнд 33 гэж бичсэн ч үзүүлэлтүүдийн жингийн нийлбэр ' + weight + '. Тооцоонд бодит жинг ашиглана.') : null,
         body);
     }
 
@@ -338,12 +334,11 @@
       }
       for (const { sid, groups } of sections) {
         const { hz, missing } = groups[0];
-        const count = groups.reduce((sum, group) => sum + group.missing.length, 0);
-        const details = h('details', {}, h('summary', {}, C.SHEETS[sid].title, h('span', {}, count + ' дутуу')));
+        const details = h('details', {}, h('summary', {}, C.SHEETS[sid].title));
         details.addEventListener('toggle', () => {
           if (!details.open || details.children.length > 1) return;
           details.append(h('div', { class: 'missing-groups' }, groups.map(({ hz: item, missing: questions }) => {
-            const group = h('details', {}, h('summary', {}, item.name, h('span', {}, questions.length + ' дутуу')));
+            const group = h('details', {}, h('summary', {}, item.name));
             group.addEventListener('toggle', () => {
               if (!group.open || group.children.length > 1) return;
               group.append(h('ul', {}, questions.map((ind) => h('li', {}, h('button', {
@@ -369,10 +364,10 @@
           h('h2', { id: 'survey-step-title', tabindex: '-1' }, 'Үр дүнг хянах'),
           h('dl', { class: 'review-facts' },
             h('div', {}, h('dt', {}, 'Байршил'), h('dd', {}, state.area || 'Сонгоогүй')),
-            h('div', {}, h('dt', {}, 'Судалгааны он'), h('dd', {}, state.year || 'Оруулаагүй')),
+            h('div', {}, h('dt', {}, 'Судалгааны он'), h('dd', {}, state.year || C.currentYear())),
             h('div', {}, h('dt', {}, 'Бөглөлт'), h('dd', {}, countLabel(progress) + ' · ' + completion(progress))),
           ),
-          remaining ? h('div', { class: 'notice review-note' }, h('strong', {}, remaining + ' хариулт дутуу байна.'),
+          remaining ? h('div', { class: 'notice review-note' },
             h('p', {}, 'Бөглөөгүй хариултыг тооцоонд 0 гэж үзнэ. Илгээх эрхтэй хэрэглэгч сум, дүүргээ сонгож, дор хаяж нэг үзүүлэлт үнэлсэн бол дутуу үнэлгээг илгээж болно.')) : null,
           h('button', { type: 'button', onclick: () => selectStep('info') }, 'Ерөнхий мэдээлэл засах')),
         unansweredView(unanswered()),
@@ -426,7 +421,7 @@
       const range = C.riskRange();
       return h('details', { id: 'review-thresholds', class: 'panel survey-result-details' },
         h('summary', {}, 'Эрсдэлийн түвшний босго', values),
-        h('p', { class: 'muted' }, 'Excel файлд түвшний босго өгөөгүй тул онолын боломжит хүрээг ('
+        h('p', { class: 'muted' }, 'Бүх үзүүлэлтийг үнэлсэн үеийн боломжит онооны хүрээг ('
           + range.min.toFixed(2) + ' … ' + range.max.toFixed(2) + ') гурав тэнцүү хувааж анхдагч босгыг тогтоосон.'),
         h('div', { class: 'thr' },
           h('label', {}, 'Багаас дунд эрсдэлд шилжих босго', inputs[0]),
@@ -494,10 +489,11 @@
       };
     }
 
-    const stamp = () => (state.area || 'erdsel').replace(/[^\p{L}\p{N}_-]+/gu, '_') + '_' + (state.year || new Date().getFullYear());
+    const stamp = () => (state.area || 'erdsel').replace(/[^\p{L}\p{N}_-]+/gu, '_') + '_' + (state.year || C.currentYear());
 
     function wire(updateLocation) {
       function syncFields() {
+        $('year').placeholder = String(C.currentYear());
         $('year').value = state.year || '';
         updateLocation();
       }
@@ -508,7 +504,7 @@
         save();
         clearValidation('year');
       };
-      $('btn-export').onclick = () => download(stamp() + '.json', JSON.stringify(state, null, 2), 'application/json');
+      $('btn-export').onclick = () => download(stamp() + '.json', JSON.stringify({ ...state, year: state.year || String(C.currentYear()) }, null, 2), 'application/json');
       $('btn-import').onclick = () => $('file').click();
       $('file').onchange = async (event) => {
         const file = event.target.files[0];

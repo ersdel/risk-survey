@@ -16,7 +16,8 @@ RUN python3 -m venv "$VIRTUAL_ENV" \
     && python -m pip install --no-cache-dir -r /tmp/assistant-requirements.txt
 
 COPY assistant_backend/*.py ./assistant_backend/
-COPY src/risk-core.js src/supabase-config.js ./src/
+COPY assistant_backend/chat.html ./assistant_backend/
+COPY src/risk-core.js src/supabase-config.js src/assistant.js src/style.css ./src/
 
 USER node
 EXPOSE 10000

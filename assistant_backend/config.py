@@ -32,14 +32,17 @@ def settings():
     key = os.environ.get('SUPABASE_PUBLISHABLE_KEY') or public['publishableKey']
     if not key.startswith('sb_publishable_'):
         raise ValueError('SUPABASE_PUBLISHABLE_KEY must be a publishable key')
+    origins = {origin.strip() for origin in os.environ.get(
+        'ASSISTANT_ALLOWED_ORIGINS',
+        'http://127.0.0.1:8000,http://localhost:8000,https://ersdel.github.io',
+    ).split(',') if origin.strip()}
+    if os.environ.get('RENDER_EXTERNAL_HOSTNAME'):
+        origins.add('https://' + os.environ['RENDER_EXTERNAL_HOSTNAME'])
     return {
         'openai_key': os.environ.get('OPENAI_API_KEY', '').strip(),
-        'model': os.environ.get('OPENAI_MODEL') or 'gpt-6.1-terra',
+        'model': os.environ.get('OPENAI_MODEL') or 'gpt-6.2-sol',
         'supabase_url': url.rstrip('/'),
         'supabase_key': key,
-        'origins': {origin.strip() for origin in os.environ.get(
-            'ASSISTANT_ALLOWED_ORIGINS',
-            'http://127.0.0.1:8000,http://localhost:8000,https://ersdel.github.io',
-        ).split(',') if origin.strip()},
+        'origins': origins,
         'requests_per_minute': int(os.environ.get('ASSISTANT_REQUESTS_PER_MINUTE', '20')),
     }

@@ -19,7 +19,7 @@ RECORD = {
                'capacity': {'c1': {'wildfire': 1, 'flood': 3}, 'c2': {'wildfire': 2}}},
     'methodology_id': 'excel-v1', 'thresholds': None,
 }
-CONFIG = {'openai_key': 'test-key', 'model': 'gpt-6.1-terra', 'supabase_url': 'https://test.invalid',
+CONFIG = {'openai_key': 'test-key', 'model': 'gpt-6.2-sol', 'supabase_url': 'https://test.invalid',
           'supabase_key': 'sb_publishable_test', 'origins': {'https://example.test'}, 'requests_per_minute': 20}
 QUESTION = 'Сүхбаатар, Сүхбаатрын чадавхын үнэлгээ ямар үзүүлэлтүүдээрээ илүү дутмаг байна?'
 SCOPE = {'aimag': 'Сүхбаатар', 'soum_id': '42222', 'year': None, 'latest': False,
@@ -138,6 +138,18 @@ class AssistantTests(unittest.TestCase):
         self.assertEqual(len(attempts), 3)
         self.assertEqual(result['sources'][0]['id'], RECORD['id'])
         self.assertIn('Сүхбаатар', result['answer'])
+
+    def test_direct_chat_files(self):
+        app = create_app(CONFIG)
+        for path, expected in [('/', b'data-direct="true"'), ('/src/assistant.js', b'assistant-form'),
+                               ('/src/style.css', b'assistant-chat'), ('/.env', None),
+                               ('/src/../assistant_backend/config.py', None)]:
+            status = []
+            body = b''.join(app({'REQUEST_METHOD': 'GET', 'PATH_INFO': path},
+                                lambda code, headers: status.append(code)))
+            self.assertEqual(status, ['200 OK' if expected else '404 Not Found'])
+            if expected:
+                self.assertIn(expected, body)
 
     def test_website_api_contract(self):
         app = create_app(CONFIG, lambda messages, config: {'answer': 'Хариулт', 'sources': []})
