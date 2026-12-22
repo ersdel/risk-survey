@@ -19,7 +19,7 @@ RECORD = {
                'capacity': {'c1': {'wildfire': 1, 'flood': 3}, 'c2': {'wildfire': 2}}},
     'methodology_id': 'excel-v1', 'thresholds': None,
 }
-CONFIG = {'openai_key': 'test-key', 'model': 'gpt-6.1-terra', 'supabase_url': 'https://test.invalid',
+CONFIG = {'openai_key': 'test-key', 'model': 'gpt-6.2-sol', 'supabase_url': 'https://test.invalid',
           'supabase_key': 'sb_publishable_test', 'origins': {'https://example.test'}, 'requests_per_minute': 20}
 QUESTION = 'Сүхбаатар, Сүхбаатрын чадавхын үнэлгээ ямар үзүүлэлтүүдээрээ илүү дутмаг байна?'
 SCOPE = {'aimag': 'Сүхбаатар', 'soum_id': '42222', 'year': None, 'latest': False,

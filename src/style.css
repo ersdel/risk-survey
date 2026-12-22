@@ -829,7 +829,7 @@ tfoot td { font-weight: 700; }
 
 .dashboard-kpis {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: var(--space-2);
   margin: 0 0 var(--space-3);
 }
@@ -1279,6 +1279,22 @@ tfoot td { font-weight: 700; }
 .assistant-composer textarea { flex: 1; min-width: 0; resize: vertical; min-height: 76px; padding: 12px; border: 1px solid var(--control-line); border-radius: var(--control-radius); background: var(--card); color: var(--ink); font: inherit; }
 .assistant-composer button { flex: none; }
 .assistant-form p { margin: 0; }
+#assistant-status.assistant-loading::before {
+  content: "";
+  display: inline-block;
+  width: 0.85em;
+  height: 0.85em;
+  margin-right: 0.55em;
+  vertical-align: -0.1em;
+  border: 2px solid var(--line);
+  border-top-color: var(--interactive);
+  border-radius: 50%;
+  animation: assistant-spin 0.85s linear infinite;
+}
+@keyframes assistant-spin { to { transform: rotate(1turn); } }
+@media (prefers-reduced-motion: reduce) {
+  #assistant-status.assistant-loading::before { animation: none; }
+}
 #assistant-status:empty { display: none; }
 .assistant-note { font-size: 13px; }
 @media (max-width: 600px) {

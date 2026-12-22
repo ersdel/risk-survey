@@ -86,7 +86,7 @@
       <header class="overview">
         <div class="overview-content">
           <h1 id="dashboard-title" tabindex="-1">Гамшгийн эрсдэлийн ерөнхий үнэлгээ</h1>
-          <p>Нийтлэгдсэн үнэлгээг нутаг дэвсгэрээр шүүж, аюул тус бүрийн эрсдэлийн индексийг харьцуулна уу.</p>
+          <p>Нийтлэгдсэн үнэлгээг нутаг дэвсгэр, судалгааны оноор шүүж, аюул тус бүрийн эрсдэлийн индексийг харьцуулна уу.</p>
           <p class="overview-note">Энэ сайт нь үнэлгээнд үндэслэсэн эрсдэлийн индексийг харуулна. Шууд сэрэмжлүүлэг, гамшгийн таамаг гаргахгүй.</p>
         </div>
         <div class="overview-art" aria-hidden="true"><span></span></div>
@@ -98,6 +98,7 @@
           <div class="meta">
             <label>Аймаг, нийслэл <select id="filter-aimag" disabled><option value="">Бүх аймаг, нийслэл</option></select></label>
             <label>Сум, дүүрэг <select id="filter-soum" disabled><option value="">Бүх сум, дүүрэг</option></select></label>
+            <label>Судалгааны он <select id="filter-year"><option value="">Бүх он</option></select></label>
           </div>
           <button id="latest-only" class="toggle" type="button" aria-pressed="false">
             <span class="toggle-track" aria-hidden="true"></span>Зөвхөн сүүлийн үнэлгээ
@@ -126,9 +127,9 @@
             </button>
           </div>
           <div>
-            <h3>Нутаг дэвсгэрээр шүүсэн дүн</h3>
+            <h3>Нутаг дэвсгэр, оноор шүүсэн дүн</h3>
             <p id="export-scope" class="muted"></p>
-            <p class="muted">Сонгосон нутаг дэвсгэрийн нийтлэлт тус бүрийн дүнг гаргана.</p>
+            <p class="muted">Шүүлтүүрт тохирох нийтлэлт тус бүрийн дүнг гаргана.</p>
             <label for="export-hazard">Аюулын төрөл</label>
             <select id="export-hazard"><option value="">Бүх аюул</option></select>
             <button id="export-public-csv" type="button">
@@ -145,7 +146,7 @@
       <details id="assessment-library" class="panel library">
         <summary>
           <span class="empty-icon"><svg class="icon" aria-hidden="true"><use href="#icon-archive"/></svg></span>
-          <span><strong>Нийтлэгдсэн үнэлгээнүүд</strong><small>Сонгосон нутаг дэвсгэрийн үнэлгээ тус бүрийг үзэж, JSON файлаар татах</small></span>
+          <span><strong>Нийтлэгдсэн үнэлгээнүүд</strong><small>Шүүлтүүрт тохирох үнэлгээ тус бүрийг үзэж, JSON файлаар татах</small></span>
           <svg class="icon disclosure-icon" aria-hidden="true"><use href="#icon-chevron"/></svg>
         </summary>
         <div class="library-content">
@@ -187,7 +188,7 @@
                 <div class="survey-year-field">
                   <label for="year">Судалгааны он</label>
                   <input id="year" type="number" min="2000" max="2100" aria-describedby="survey-year-hint">
-                  <small id="survey-year-hint" class="muted">Заавал бөглөхгүй. Оруулах бол 2000–2100 оны хооронд байна.</small>
+                  <small id="survey-year-hint" class="muted">Хоосон үлдээвэл энэ оныг автоматаар сонгоно. 2000–2100 оныг оруулах боломжтой.</small>
                 </div>
               </div>
               <p id="survey-location-status" class="muted" role="status"></p>
@@ -239,9 +240,9 @@
           <h2>Та юу мэдэхийг хүсэж байна вэ?</h2>
           <p class="muted">Аймаг, сум, дүүрэг, судалгааны он эсвэл аюулын төрлийг дурдвал илүү нарийвчлалтай хариулт авна.</p>
           <div class="assistant-examples" aria-label="Жишээ асуултууд">
-            <button type="button">Сүхбаатар аймгийн Сүхбаатар сумын чадавхын үнэлгээ ямар үзүүлэлтүүдээрээ илүү дутмаг байна?</button>
-            <button type="button">2026 онд ямар аймгуудын эрсдэлийн индекс хамгийн өндөр байна вэ?</button>
-            <button type="button">Нийтлэгдсэн үнэлгээний дэлгэрэнгүй хариултыг хэрхэн татах вэ?</button>
+            <button type="button">Эрсдэлийн индексийг хэрхэн тооцдог вэ? Жишээгээр тайлбарлаарай.</button>
+            <button type="button">Гамшгийг даван туулах чадавх сайжрахад эрсдэлийн оноо яаж өөрчлөгдөх вэ?</button>
+            <button type="button">Судалгааны он, байршлаар шүүж, үр дүнг хэрхэн татах вэ?</button>
           </div>
         </div>
         <div id="assistant-messages" class="assistant-messages" role="log" aria-label="Яриа" aria-live="polite" tabindex="0" hidden></div>

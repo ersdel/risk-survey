@@ -42,7 +42,7 @@
     }
 
     function summary(idx, metrics, options, th) {
-      const { title, note, count, areaCount, single, idPrefix = 'public' } = options;
+      const { title, note, count, single, idPrefix = 'public' } = options;
       const hasScore = metrics.ranked.length > 0;
       const highest = metrics.highest;
       return [
@@ -57,9 +57,6 @@
           hasScore ? riskScale(idx.risk, th) : null),
         h('dl', { class: 'dashboard-kpis' },
           h('div', { class: 'card' }, h('dt', { class: 'k' }, 'Нийтлэгдсэн үнэлгээний тоо'), h('dd', { class: 'v' }, integer(count))),
-          h('div', { class: 'card' }, h('dt', { class: 'k' }, 'Танигдсан нутаг дэвсгэр'),
-            areaCount ? h('dd', { class: 'v' }, integer(areaCount)) : h('dd', { class: 'missing-value' }, 'Тодорхойгүй'),
-            h('dd', { class: 'kpi-note muted' }, 'Сум, дүүрэг болон зөвхөн аймаг, нийслэлээр танигдсан нутаг дэвсгэр.')),
           h('div', { class: 'card' }, h('dt', { class: 'k' }, 'Хамгийн өндөр индекстэй аюул'),
             highest.length ? h('dd', { class: 'v' }, fmt(highest[0].risk)) : null,
             h('dd', { class: highest.length ? 'kpi-hazard' : 'missing-value' },
@@ -138,8 +135,8 @@
         h('p', { class: 'muted chart-note' }, 'Утгуудыг тоймлон харуулав. Нийлбэрийг тоймлоогүй утгаар тооцов.'));
     }
 
-    function insights(metrics, steps, { count, areaCount }) {
-      const { ranked, highest, lowest, counts, missingMin, missingMax, rows } = metrics;
+    function insights(metrics, steps, { count }) {
+      const { ranked, highest, lowest, counts, missingMax, rows } = metrics;
       const findings = [];
       const extremes = (items, description) => description + ' ' + items.map((row) => row.name).join(', ')
         + ' (' + fmt(items[0].risk) + ').';
@@ -163,13 +160,7 @@
           + ' (+' + fmt(positive) + ' оноо).');
       }
       if (count === 1) findings.push('Харагдаж буй дүн нэг нийтлэгдсэн үнэлгээнд үндэслэсэн.');
-      else if (areaCount === 1) findings.push('Танигдсан бүх үнэлгээ нэг нутаг дэвсгэрт хамаарна.');
-      if (missingMin > 0) {
-        const amount = missingMin === missingMax ? integer(missingMin) : 'дор хаяж ' + integer(missingMin);
-        findings.push('Бөглөөгүй ' + amount + ' нүд байна. Арга зүйн дагуу тэдгээрийг 0 гэж тооцсон.');
-      } else if (missingMax > 0) {
-        findings.push('Зэрэглэлийн нийлбэрээс бүх нүд бөглөгдсөн эсэхийг тогтоох боломжгүй. Бөглөөгүй нүдийг 0 гэж тооцсон.');
-      }
+      if (missingMax > 0) findings.push('Бөглөөгүй нүдийг 0 гэж тооцсон.');
       return h('section', { class: 'panel analytical-insights' }, h('h3', {}, 'Үнэлгээнээс харагдах дүгнэлт'),
         h('ul', {}, findings.map((text) => h('li', {}, text))));
     }
@@ -268,34 +259,25 @@
           h('thead', {}, h('tr', {}, headings)), body, tableFooter(idx, indexLevel))));
     }
 
-    function sourceFacts(meta, metrics, count, fallbackAreaCount) {
-      const blanks = metrics.missingMin === metrics.missingMax ? integer(metrics.missingMin)
-        : integer(metrics.missingMin) + '–' + integer(metrics.missingMax);
-      const completion = metrics.missingMax
-        ? (metrics.missingMin ? 'Дутуу · ' : 'Бүрэн эсэх тодорхойгүй · ') + blanks + ' нүд бөглөөгүй'
-        : 'Бүрэн';
-      const answers = count === 1 ? 'Хариултын бүрэн байдал' : 'Нийлбэр хариултын бүрэн байдал';
-      if (!meta) return [[answers, completion]];
+    function sourceFacts(meta) {
+      if (!meta) return [];
       const years = [meta.years.length ? meta.years.join(', ') : '',
         meta.undated ? integer(meta.undated) + ' үнэлгээнд он тэмдэглээгүй' : ''].filter(Boolean).join(' · ');
-      const areas = meta.areaCount || fallbackAreaCount;
       return [
         ['Судалгааны он', years || 'Тодорхойгүй'],
         ['Хамгийн сүүлд нийтэлсэн огноо', meta.latest ? P.publicationTime(meta.latest) + ' (Улаанбаатарын цаг)' : 'Тодорхойгүй'],
-        ['Арга зүйн хувилбар', meta.methods.map(P.methodLabel).join(', ') || 'Тодорхойгүй'],
-        ['Танигдсан нутаг дэвсгэрийн тоо', areas ? integer(areas) : 'Тодорхойгүй'],
-        [answers, completion],
+        ['Арга зүй', meta.methods.map(P.methodLabel).join(', ') || 'Тодорхойгүй'],
       ];
     }
 
-    function sourceView(options, metrics) {
+    function sourceView(options) {
       const status = h('p', { class: 'muted', role: 'status' });
       const detail = h('dl', { class: 'source-facts' });
       const basis = options.aggregation === 'all'
-        ? 'Шүүлтүүрт таарсан нийтлэлт бүрийг ижил жинтэй тооцно. Нэг нутаг дэвсгэрийн давтан нийтлэлт тус бүр орно. Судалгааны он, арга зүйн хувилбараар энэ дундажийг ялгахгүй.'
+        ? 'Шүүлтүүрт таарсан нийтлэлт бүрийг ижил жинтэй тооцно. Нэг нутаг дэвсгэрийн давтан нийтлэлт тус бүр орно.'
         : options.single ? 'Энэ дүнг нэг нийтлэгдсэн үнэлгээ болон түүнд хадгалсан босгоор тооцсон. Хадгалсан босго байхгүй бол анхдагч босгыг хэрэглэнэ.'
-          : 'Дундажид сонгосон хүрээний Excel арга зүйн нийтлэлт бүр ижил жинтэй орно.';
-      const facts = () => sourceFacts(options.metadata, metrics, options.count, options.areaCount);
+          : 'Дундажид сонгосон хүрээний индикаторын аргачлалаар хийсэн нийтлэлт бүр ижил жинтэй орно.';
+      const facts = () => sourceFacts(options.metadata);
       function render() {
         detail.replaceChildren(...facts().map(([label, value]) =>
           h('div', {}, h('dt', {}, label), h('dd', {}, value))));
@@ -347,7 +329,7 @@
       const th = options.thresholds ?? C.defaultThresholds();
       const metrics = M.summarize(report, { ...options, thresholds: th });
       const steps = metrics.ranked.length ? M.contributions(report.idx) : null;
-      const source = sourceView(options, metrics);
+      const source = sourceView(options);
       return [
         ...summary(report.idx, metrics, options, th),
         source.section,

@@ -218,5 +218,7 @@
 
   function weightSum(sid) { return SHEETS[sid].indicators.reduce((s, i) => s + i.weight, 0); }
 
-  return { COMPONENT_WEIGHT, HAZARDS, SHEETS, SHEET_ORDER, emptyInputs, getRating, sheetTotal, compute, computeAverage, progress, weightSum, riskRange, defaultThresholds, riskLevel };
+  const currentYear = () => Number(new Intl.DateTimeFormat('en', { year: 'numeric', timeZone: 'Asia/Ulaanbaatar' }).format(new Date()));
+
+  return { currentYear, COMPONENT_WEIGHT, HAZARDS, SHEETS, SHEET_ORDER, emptyInputs, getRating, sheetTotal, compute, computeAverage, progress, weightSum, riskRange, defaultThresholds, riskLevel };
 });

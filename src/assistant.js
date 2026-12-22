@@ -18,6 +18,7 @@
   let history = [];
 
   function updateControls() {
+    status.classList.toggle('assistant-loading', busy);
     send.disabled = busy || !endpoint || !question.value.trim();
     reset.disabled = busy || !history.length;
     question.disabled = busy || !endpoint;
@@ -29,7 +30,9 @@
     const label = document.createElement('strong');
     label.textContent = role === 'user' ? 'Та' : 'AI туслах';
     const text = document.createElement('p');
-    text.textContent = content;
+    text.textContent = role === 'assistant'
+      ? content.replace(/^#{1,6}\s+/gm, '').replace(/\*\*([^*\n]+)\*\*/g, '$1')
+      : content;
     entry.append(label, text);
     const usable = sources.filter((source) => /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(source.id || ''));
     if (usable.length) {
@@ -150,7 +153,7 @@
     let timeout;
     try {
       await waitForHostedBackend();
-      setStatus('Нийтлэгдсэн үнэлгээг шалгаж, хариулт бэлтгэж байна…');
+      setStatus('Хариулт бэлтгэж байна…');
       const controller = new AbortController();
       timeout = setTimeout(() => controller.abort(), 115000);
       const messages = [...history.slice(-12), userMessage];

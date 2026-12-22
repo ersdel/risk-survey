@@ -56,11 +56,11 @@ The Python server uses OpenAI Responses API function calling to look up geograph
 3. Open the [API billing overview](https://platform.openai.com/account/billing) for the same organization. Add payment details and choose the initial prepaid balance. The current minimum purchase is $5. Review the automatic reload setting before confirming. Credits are consumed by API usage across the organization. See [prepaid billing](https://help.openai.com/en/articles/8264644-setting-up-and-managing-prepaid-api-billing).
 4. In the project settings, open **Limits**, allow the chosen model under **Model usage**, and set a monthly spending limit suited to your budget. Enable hard-limit enforcement if you want requests to stop when the tracked limit is reached. Alerts alone are just notifications, and enforcement can take time. Track actual charges in the [usage dashboard](https://platform.openai.com/usage).
 
-The backend requests the OpenAI model specified in `.env` through the Responses API. It defaults to `gpt-6.1-terra`. For a lower-cost option, use `gpt-6-luna`. Both support function calling. Check your account's model access and assess answer quality using representative Mongolian questions before switching the public site to another model. Current price information is available on the [model pricing page](https://developers.openai.com/api/docs/pricing).
+The backend requests the OpenAI model specified in `.env` through the Responses API. It defaults to `gpt-6.2-sol`. For a lower-cost option, use `gpt-6-luna`. Both support function calling. Check your account's model access and assess answer quality using representative Mongolian questions before switching the public site to another model. Current price information is available on the [model pricing page](https://developers.openai.com/api/docs/pricing).
 
 ```env
 OPENAI_API_KEY=your_secret_key_here
-OPENAI_MODEL=gpt-6.1-terra
+OPENAI_MODEL=gpt-6.2-sol
 ```
 
 Keep the actual secret key in `.env` or the backend host's environment settings. Restart the Python process whenever you update the key or the configured model.
@@ -101,11 +101,11 @@ GitHub Pages hosts the static website. Deploy the Python backend separately as a
 
 #### Render free hosting
 
-The included [Dockerfile](Dockerfile) installs Python, Node.js and Waitress, and listens on the hosting service's `PORT` environment variable. The [Render Blueprint](render.yaml) defines one free web service, uses the `gpt-6-luna` model, and prompts for the secret OpenAI key. No additional database or paid instance is configured.
+The included [Dockerfile](Dockerfile) installs Python, Node.js and Waitress, and listens on the hosting service's `PORT` environment variable. The [Render Blueprint](render.yaml) defines one free web service, uses the `gpt-6.2-sol` model, and prompts for the secret OpenAI key. No additional database or paid instance is configured.
 
 1. Commit and push the website and backend changes to `ersdel/risk-survey`, then merge them into `main` using the existing pull request workflow. Include `Dockerfile`, `.dockerignore`, `render.yaml`, `assistant_backend/`, `src/assistant.js`, `src/assistant-config.js` and the updated Pages workflow. Keep the local `.env` and `keys` files private.
 2. Sign in to the [Render Dashboard](https://dashboard.render.com/) with your GitHub account. Choose **New → Blueprint** and connect the `ersdel/risk-survey` repository. Select `main` and the `render.yaml` file at the repository root. Review the listed resource and ensure the compute plan is **Free**.
-3. Enter your `OPENAI_API_KEY` when prompted. Render sets `OPENAI_MODEL=gpt-6-luna` and `ASSISTANT_ALLOWED_ORIGINS=https://ersdel.github.io` from the Blueprint. The existing public Supabase configuration is included in the image. If you use a different Supabase project, set `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` on Render.
+3. Enter your `OPENAI_API_KEY` when prompted. Render sets `OPENAI_MODEL=gpt-6.2-sol` and `ASSISTANT_ALLOWED_ORIGINS=https://ersdel.github.io` from the Blueprint. The existing public Supabase configuration is included in the image. If you use a different Supabase project, set `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` on Render.
 4. Deploy the Blueprint and wait until the service is live. Copy the actual `https://...onrender.com` URL shown by Render. Open that URL with `/health` appended and check for `{"ready":true}`. The health response checks server startup and the presence of a key. Testing a real question verifies the OpenAI and database connections.
 5. In GitHub, open **Settings → Secrets and variables → Actions → Variables → New repository variable**. Name it `RISK_ASSISTANT_API_URL` and set its value to the Render service's HTTPS base URL (for example `https://risk-survey-assistant.onrender.com`). Use the actual address supplied by Render. The website appends `/chat` itself.
 6. In GitHub, open **Actions → Deploy to GitHub Pages → Run workflow**, select `main`, and run the workflow. Wait for both the test and deploy jobs to pass. Open <https://ersdel.github.io/risk-survey/>, select **AI туслах**, and ask a question.

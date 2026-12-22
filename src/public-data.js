@@ -24,7 +24,7 @@
 
   function methodLabel(id) {
     if (!id) return 'Тодорхойгүй';
-    return supported({ methodology_id: id }) ? 'Excel (excel-v1)' : id;
+    return supported({ methodology_id: id }) ? 'Индикаторын аргачлал' : id;
   }
 
   function recent(a, b) {
@@ -45,13 +45,40 @@
     return methods;
   }
 
-  async function readRecords(client, { aimag, soum } = {}, { inputs = false, signal } = {}) {
+  async function publishedYears(client) {
+    const years = new Set();
+    let cursor;
+    for (;;) {
+      let query = client.from('published_assessments').select('id,year').order('id').limit(1000);
+      if (cursor) query = query.gt('id', cursor);
+      const { data, error } = await query;
+      if (error) throw error;
+      if (!data.length) return [...years].sort((a, b) => b - a);
+      for (const row of data) if (Number.isInteger(row.year)) years.add(row.year);
+      if (cursor && data.at(-1).id <= cursor) throw new Error('Year pagination did not advance');
+      cursor = data.at(-1).id;
+    }
+  }
+
+  function averageData(rows) {
+    const rating_totals = [];
+    for (const sid of C.SHEET_ORDER) for (const { id } of C.SHEETS[sid].indicators) {
+      for (const hazard of C.HAZARDS) {
+        const sum = rows.reduce((total, row) => total + C.getRating(row.inputs, sid, id, hazard.id), 0);
+        if (sum) rating_totals.push([sid, id, hazard.id, sum]);
+      }
+    }
+    return { count: rows.length, rating_totals };
+  }
+
+  async function readRecords(client, { aimag, soum, year } = {}, { inputs = false, signal } = {}) {
     const rows = [];
     const limit = inputs ? 50 : 150;
     let cursor;
     for (;;) {
       let query = client.from('published_assessments').select(FIELDS + (inputs ? ',inputs,thresholds' : ''))
         .order('id').limit(limit);
+      if (year) query = query.eq('year', year);
       if (aimag) query = query.eq('aimag', aimag);
       if (soum) query = query.eq('soum_id', soum);
       if (cursor) query = query.gt('id', cursor);
@@ -164,6 +191,6 @@
     return csv(lines);
   }
 
-  return { CSV_TYPE, RESULT_HEADER, publicationTime, methodLabel, supported, publishedMetadata, readMethods, readRecords,
+  return { CSV_TYPE, RESULT_HEADER, publicationTime, methodLabel, supported, publishedYears, averageData, publishedMetadata, readMethods, readRecords,
     publicInputs, snapshot, csv, resultRows, assessmentsCsv };
 });

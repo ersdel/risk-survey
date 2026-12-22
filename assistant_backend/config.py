@@ -40,7 +40,7 @@ def settings():
         origins.add('https://' + os.environ['RENDER_EXTERNAL_HOSTNAME'])
     return {
         'openai_key': os.environ.get('OPENAI_API_KEY', '').strip(),
-        'model': os.environ.get('OPENAI_MODEL') or 'gpt-6.1-terra',
+        'model': os.environ.get('OPENAI_MODEL') or 'gpt-6.2-sol',
         'supabase_url': url.rstrip('/'),
         'supabase_key': key,
         'origins': origins,
